@@ -2,6 +2,14 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.20.1
+
+### English
+- **"Lock LED" switch now turns the LED fully off**: it also sets the LED brightness to 0, so the ring stays dark, including when the lock is turned by hand. Turning it back on restores the previous brightness.
+
+### עברית
+- **מתג "לד המנעול" מכבה עכשיו את הלד לגמרי**: הוא מוריד גם את בהירות הלד ל‑0, כך שהטבעת נשארת חשוכה, גם כשמסובבים את המנעול ידנית. הדלקה מחזירה את הבהירות הקודמת.
+
 ## 1.20.0
 
 ### English

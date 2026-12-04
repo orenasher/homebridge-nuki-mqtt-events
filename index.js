@@ -648,7 +648,9 @@ class NukiMqttEvents {
         if (this.ledWorker || Date.now() < (this.ledPendingUntil || 0)) return;
         try {
           const lock = await this.nukiWeb.get();
-          const on = !(lock && lock.config && lock.config.ledEnabled === false);
+          const c = (lock && lock.config) || {};
+          const on = !(c.ledEnabled === false || c.ledBrightness === 0);
+          if (c.ledBrightness > 0) { this.ledBrightness = c.ledBrightness; if (this.ledAcc) this.ledAcc.context.ledBrightness = c.ledBrightness; }
           this.ledSent = on;
           this.setLed(on);
         } catch (e) { this.log.debug(`LED switch: ${e.message}`); }
@@ -683,7 +685,8 @@ class NukiMqttEvents {
       const want = this.ledWant;
       if (want === this.ledSent) return;
       try {
-        await this.nukiWeb.setLedEnabled(want);
+        const before = await this.nukiWeb.setLedEnabled(want, this.ledBrightness || (this.ledAcc && this.ledAcc.context.ledBrightness));
+        if (!want && before > 0) { this.ledBrightness = before; if (this.ledAcc) this.ledAcc.context.ledBrightness = before; }
         this.ledSent = want;
         this.log.info(`Lock LED ${want ? 'ON' : 'OFF'} saved in Nuki Web`);
         attempt = 0; delay = 3000;

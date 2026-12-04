@@ -63,10 +63,16 @@ class NukiWeb {
   }
 
   // LED on the Smart Lock (on/off). Same whole-config rule as the button.
-  async setLedEnabled(enabled) {
+  // Off = no "flash when unlocked" AND brightness 0, so the ring stays dark (also on manual turns).
+  // On = signal back on and the brightness from before (or 3).
+  async setLedEnabled(enabled, onBrightness) {
     const lock = await this.get();
-    const cfg = { ...lock.config, ledEnabled: enabled };
+    const cur = lock.config || {};
+    if (!enabled && cur.ledBrightness > 0) this.lastBrightness = cur.ledBrightness;
+    const bright = enabled ? (onBrightness || this.lastBrightness || (cur.ledBrightness > 0 ? cur.ledBrightness : 3)) : 0;
+    const cfg = { ...cur, ledEnabled: enabled, ledBrightness: bright };
     await request(this.token, 'POST', `/smartlock/${this.id}/config`, cfg);
+    return cur.ledBrightness;
   }
 
   // Keypad codes (authorization type 13). Needs the token scope "View and manage authorizations".

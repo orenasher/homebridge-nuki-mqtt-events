@@ -509,6 +509,22 @@
         "type": "integer",
         "minimum": 30,
         "placeholder": "60"
+      },
+      "ledSwitch": {
+        "title": "Lock LED switch",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "title": "Show a switch that turns the lock's LED on/off (needs the Nuki Web token)",
+            "type": "boolean",
+            "default": false
+          },
+          "name": {
+            "title": "Switch name",
+            "type": "string",
+            "placeholder": "Lock LED"
+          }
+        }
       }
     }
   },

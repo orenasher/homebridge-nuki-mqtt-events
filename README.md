@@ -14,6 +14,7 @@ Your Nuki Smart Lock as a **real Matter lock in Apple Home**, straight from Home
 | 🔓 **Unlatch button** | Home shows "Unlatch" next to Unlock, to open the door. |
 | 🔢 **Home codes on the keypad** | Codes added in Home (Manage Access) go onto the Nuki Keypad, are changed and removed with Home. Guest codes keep their **days / hours / dates**. |
 | 🧒 **Child lock** | Turns off the physical button on the lock, right from the lock in Home. |
+| 💡 **Lock LED switch** | A switch in Home that turns the LED light on the lock off and on (needs the Nuki Web token). |
 | 🔋 **Battery** | Battery level and charging state; low-battery warning for the keypad. |
 | 🔔 **Notifications** | "Locked / Unlocked" also when the lock is used from the Nuki app, keypad, fingerprint or button. Jammed lock. |
 | 🚨 **Door alerts** | **Forced entry** (door opened while locked) and **door left open** (after 5 minutes, repeating while it stays open). |
@@ -68,7 +69,7 @@ Once, in the **Nuki app**:
 The status box at the top of the settings page shows **Connected** once the lock has sent its first message.
 
 ## 4. Nuki Web token (child lock & codes)
-Needed only for the child lock and for Home codes on the keypad.
+Needed only for the child lock, the LED switch and Home codes on the keypad.
 1. In the Nuki app, turn on **Nuki Web** for the lock. At **web.nuki.io**, enter the lock's PIN once.
 2. web.nuki.io → **API** → **Generate API token**. Tick **only**:
    - View devices
@@ -81,7 +82,7 @@ Needed only for the child lock and for Home codes on the keypad.
 Save the settings and restart Homebridge. The settings page (and the log) show a **pairing code**.
 Home app → **+** → **Add Accessory** → **More options** → enter the code.
 
-In the lock's page in Home you then have: battery, **Child Lock**, **Manage Access** and **Auto-Lock** (choose the time, e.g. 30 seconds).
+In the lock's page in Home you then have: battery, **Child Lock**, **Manage Access** and **Auto-Lock** (choose the time, e.g. 30 seconds; turning it off there turns it off).
 
 > Removed the lock from Home and want to add it again? The plugin still remembers the old pairing. Reset it, then add it again:
 > ```bash

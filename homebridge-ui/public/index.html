@@ -258,7 +258,8 @@
         'f.door': 'הצגת "דלת פתוחה / סגורה" ב‑Home', 'f.door.d': 'כבוי = אין התראות על פתיחה וסגירה של הדלת. הנעילה האוטומטית וההתראות ממשיכות לעבוד.',
         'f.codes': 'קודים מ‑Home לקודן', 'f.codes.d': 'קוד שמוסיפים ב‑Home נכנס לקודן של נוקי, עם הגבלת ימים ושעות לאורחים. קודן: 6 ספרות 1–9, לא מתחיל ב‑12.',
         'f.child': 'נעילת ילדים', 'f.child.d': 'מנטרלת את הכפתור הפיזי במנעול. צריך טוקן Nuki Web.',
-        'f.relock': 'נעילה אוטומטית — הזמן נקבע באפליקציית הבית (בכרטיס המנעול).',
+        'f.led': 'מתג לד המנעול', 'f.led.d': 'מתג באפליקציית הבית שמכבה ומדליק את נורת הלד במנעול. צריך טוקן Nuki Web.', 'names.led': 'שם מתג הלד',
+        'f.relock': 'נעילה אוטומטית — נקבעת באפליקציית הבית (בכרטיס המנעול). כיבוי שם = כבוי.',
         'alerts.title': 'התראות',
         'new.title': 'מה חדש',
         'new.older': 'גרסאות קודמות',
@@ -376,7 +377,8 @@
         'f.door': 'Show "door open / closed" in Home', 'f.door.d': 'Off = no notifications when the door opens or closes. Auto-lock and the alerts keep working.',
         'f.codes': 'Codes from Home on the keypad', 'f.codes.d': 'A code added in Home goes onto the Nuki Keypad, with day/hour limits for guests. Keypad: 6 digits 1–9, not starting with 12.',
         'f.child': 'Child lock', 'f.child.d': 'Turns off the physical button on the lock. Needs the Nuki Web token.',
-        'f.relock': 'Auto-lock — the time is set in the Home app (on the lock).',
+        'f.led': 'Lock LED switch', 'f.led.d': 'A switch in the Home app that turns the LED light on the lock off and on. Needs the Nuki Web token.', 'names.led': 'LED switch name',
+        'f.relock': 'Auto-lock — set in the Home app (on the lock). Off there means off.',
         'alerts.title': 'Alerts',
         'new.title': "What's new",
         'new.older': 'Earlier versions',
@@ -575,6 +577,9 @@
       if (preset() === 'full' || (preset() === 'custom' && cfg.keypad && cfg.keypad.enabled)) {
         box.appendChild(field('names.keypad', input('nk-n-keypad', cfg.keypad && cfg.keypad.name, 'Nuki Keypad', async (v) => { obj('keypad').name = v; await save(); })));
       }
+      if (cfg.ledSwitch && cfg.ledSwitch.enabled) {
+        box.appendChild(field('names.led', input('nk-n-led', cfg.ledSwitch.name, 'Lock LED', async (v) => { obj('ledSwitch').name = v; await save(); })));
+      }
       $('nk-names-card').style.display = box.children.length ? '' : 'none';
     }
 
@@ -586,6 +591,7 @@
       box.appendChild(toggle('nk-f-door', d.showDoorState !== false, 'f.door', 'f.door.d', async (v) => { obj('doorLock').showDoorState = v; await save(); }));
       box.appendChild(toggle('nk-f-codes', d.accessCodes !== false, 'f.codes', 'f.codes.d', async (v) => { obj('doorLock').accessCodes = v; await save(); }));
       if (preset() === 'custom') box.appendChild(toggle('nk-f-child', cfg.childLock && cfg.childLock.enabled, 'f.child', 'f.child.d', async (v) => { obj('childLock').enabled = v; cfg.childLock.style = cfg.childLock.style || 'matter'; await save(); }));
+      box.appendChild(toggle('nk-f-led', cfg.ledSwitch && cfg.ledSwitch.enabled, 'f.led', 'f.led.d', async (v) => { obj('ledSwitch').enabled = v; await save(); renderNames(); }));
       const p = document.createElement('p');
       p.className = 'nk-hint';
       p.textContent = '⏱️ ' + t('f.relock');

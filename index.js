@@ -111,6 +111,7 @@ class NukiMqttEvents {
     api.on('shutdown', () => {
       clearTimeout(this.relockTimer);
       clearInterval(this.childPoll);
+      clearInterval(this.ledPoll);
       clearTimeout(this.codeTimer); clearTimeout(this.codeRetry); clearTimeout(this.leftTimer); clearTimeout(this.leftPulse); clearTimeout(this.statusTimer); clearInterval(this.peopleTimer); clearInterval(this.activityTimer); clearTimeout(this.theftTimer); Object.values(this.repeatTimers || {}).forEach(clearTimeout);
       try { require('fs').unwatchFile(this.testFile()); } catch (e) { /* not watched */ }
       if (this.client) this.client.end(true);
@@ -162,6 +163,10 @@ class NukiMqttEvents {
     if (this.config.personSensors) for (const id of this.setupPersonSensors(this.loadPeople())) keep.add(id);
     if (this.childCfg && this.childCfg.style !== 'matter') {
       try { keep.add(this.setupChildLock()); } catch (e) { this.log.error(`Child lock setup failed: ${e.stack || e.message}`); }
+    }
+
+    if (this.config.ledSwitch && this.config.ledSwitch.enabled) {
+      try { keep.add(this.setupLedSwitch()); } catch (e) { this.log.error(`LED switch setup failed: ${e.stack || e.message}`); }
     }
 
     const stale = [...this.cached.values()].filter((a) => !keep.has(a.UUID));
@@ -614,6 +619,89 @@ class NukiMqttEvents {
     this.keypadBtn.updateCharacteristic(this.api.hap.Characteristic.ProgrammableSwitchEvent, ev);
   }
 
+  // ---------- LED switch: the light ring on the Smart Lock on/off (Nuki Web API, cloud) ----------
+
+  setupLedSwitch() {
+    const { Service, Characteristic, uuid } = this.api.hap;
+    const name = this.config.ledSwitch.name || 'Lock LED';
+    const id = uuid.generate(`${PLATFORM}:${this.deviceKey}:led`);
+    let acc = this.cached.get(id);
+    if (!acc) {
+      acc = new this.api.platformAccessory(name, id);
+      this.api.registerPlatformAccessories(PLUGIN, PLATFORM, [acc]);
+    }
+    acc.getService(Service.AccessoryInformation)
+      .setCharacteristic(Characteristic.Manufacturer, 'Nuki')
+      .setCharacteristic(Characteristic.Model, 'Smart Lock LED')
+      .setCharacteristic(Characteristic.SerialNumber, `${this.deviceKey}-led`);
+    this.ledOn = acc.context.ledOn !== false;
+    const svc = acc.getService(Service.Switch) || acc.addService(Service.Switch, name);
+    svc.getCharacteristic(Characteristic.On)
+      .onGet(() => this.ledOn)
+      .onSet((v) => this.applyLed(!!v));
+    this.ledAcc = acc;
+    this.ledSvc = svc;
+    if (!this.web()) {
+      this.log.warn('LED switch: needs the Nuki Web token (the same one as the child lock) — add it in the settings');
+    } else if (!this.ledPoll) {
+      const poll = async () => {
+        if (this.ledWorker || Date.now() < (this.ledPendingUntil || 0)) return;
+        try {
+          const lock = await this.nukiWeb.get();
+          const on = !(lock && lock.config && lock.config.ledEnabled === false);
+          this.ledSent = on;
+          this.setLed(on);
+        } catch (e) { this.log.debug(`LED switch: ${e.message}`); }
+      };
+      setTimeout(poll, 15000);
+      this.ledPoll = setInterval(poll, 30 * 60000);
+    }
+    return id;
+  }
+
+  setLed(on) {
+    this.ledOn = on;
+    if (this.ledAcc) this.ledAcc.context.ledOn = on;
+    if (this.ledSvc) this.ledSvc.updateCharacteristic(this.api.hap.Characteristic.On, on);
+  }
+
+  applyLed(on) {
+    this.log.info(`Lock LED ${on ? 'ON' : 'OFF'} — sending to Nuki Web`);
+    this.ledWant = on;
+    this.ledPendingUntil = Date.now() + 10 * 60000;
+    this.setLed(on);
+    if (!this.web()) { this.log.warn('LED switch: no Nuki Web token in the settings'); return Promise.resolve(); }
+    if (!this.ledWorker) this.ledWorker = this.ledSync().finally(() => { this.ledWorker = null; });
+    return Promise.resolve();
+  }
+
+  async ledSync() {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    await sleep(1500); // merge quick on/off taps
+    let attempt = 0, delay = 3000;
+    for (;;) {
+      const want = this.ledWant;
+      if (want === this.ledSent) return;
+      try {
+        await this.nukiWeb.setLedEnabled(want);
+        this.ledSent = want;
+        this.log.info(`Lock LED ${want ? 'ON' : 'OFF'} saved in Nuki Web`);
+        attempt = 0; delay = 3000;
+      } catch (e) {
+        const busy = / 423:/.test(e.message);
+        if (++attempt > (busy ? 8 : 3)) {
+          this.log.error(`LED switch: gave up — ${e.message}`);
+          this.ledPendingUntil = 0;
+          if (this.ledSent !== undefined) this.setLed(this.ledSent);
+          return;
+        }
+        this.log.warn(`LED switch: ${busy ? 'the Smart Lock is still applying the previous change' : e.message} — retrying in ${Math.round(delay / 1000)} s`);
+        await sleep(delay);
+        delay = Math.min(delay * 2, 60000);
+      }
+    }
+  }
+
   // ---------- Child lock: disables the button on the Smart Lock (Nuki Web API, cloud) ----------
 
   setupChildLock() {
@@ -707,12 +795,14 @@ class NukiMqttEvents {
     // HAP-NodeJS names it LockManagementAutoSecurityTimeout
     const AutoTimeout = Characteristic.LockManagementAutoSecurityTimeout || Characteristic.AutoSecurityTimeout;
     this.hapAutoLock = Number(acc.context.autoLock ?? (this.lockCfg && this.lockCfg.lockAfterCloseSeconds) ?? 0) || 0;
+    this.hapAutoLockSet = acc.context.autoLock !== undefined; // Home has set it at least once
     addChar(mgmt, AutoTimeout)
       .onGet(() => this.hapAutoLock)
       .onSet((v) => {
         this.hapAutoLock = Number(v) || 0;
         acc.context.autoLock = this.hapAutoLock;
         this.log.info(`HomeKit lock: Home set auto-lock to ${this.hapAutoLock ? `${this.hapAutoLock} s` : 'off'}`);
+        this.setHomeAutoLock(this.hapAutoLock, 'Home (HomeKit)');
       });
     addChar(mgmt, Characteristic.LockPhysicalControls)
       .onGet(() => (this.childOn ? 1 : 0))
@@ -1052,12 +1142,46 @@ class NukiMqttEvents {
   // and restarts whenever the door closes. It never locks while the door is open.
   // Delay = the auto-lock time set in the Home app (Matter autoRelockTime), otherwise the plugin setting.
   relockDelay() {
-    const fromHome = this.matter ? this.matter.autoRelockTime() : 0;
-    if (fromHome > 0) return fromHome;
+    // What the user last chose in the Home app always wins — "off" there means off,
+    // even when the plugin settings still hold an older fallback time.
+    const chosen = this.homeAutoLock();
+    if (chosen !== null) return chosen > 0 ? chosen : null;
+    // The Matter lock keeps Home's auto-lock time itself; 0 there is Home's "off".
+    if (this.matter) { const t = this.matter.autoRelockTime(); return t > 0 ? t : null; }
+    if (this.hapAutoLockSet) return this.hapAutoLock > 0 ? this.hapAutoLock : null;
     if (this.hapAutoLock > 0) return this.hapAutoLock; // set in Home on the HomeKit lock
     const own = this.lockCfg && this.lockCfg.lockAfterCloseSeconds;
     if (own !== undefined && own !== null && own !== '' && Number(own) >= 0) return Number(own);
     return null;
+  }
+
+  homeAutoLockFile() { return require('path').join(this.api.user.storagePath(), 'nuki-matter-lock', 'home-auto-lock.json'); }
+
+  // null = never set in Home (then the older fallbacks apply); a number = seconds, 0 = off.
+  homeAutoLock() {
+    if (this.homeAutoLockSec === undefined) {
+      this.homeAutoLockSec = null;
+      try {
+        const v = JSON.parse(require('fs').readFileSync(this.homeAutoLockFile(), 'utf8')).seconds;
+        if (Number.isFinite(Number(v))) this.homeAutoLockSec = Number(v);
+      } catch (e) { /* not set yet */ }
+    }
+    return this.homeAutoLockSec;
+  }
+
+  setHomeAutoLock(sec, from) {
+    this.homeAutoLockSec = Math.max(0, Number(sec) || 0);
+    try {
+      const fs = require('fs');
+      fs.mkdirSync(require('path').dirname(this.homeAutoLockFile()), { recursive: true });
+      fs.writeFileSync(this.homeAutoLockFile(), JSON.stringify({ seconds: this.homeAutoLockSec, from, at: new Date().toISOString() }));
+    } catch (e) { this.log.warn(`Could not save the auto-lock setting: ${e.message}`); }
+    if (!this.homeAutoLockSec) {
+      if (this.relockTimer) this.log.info('Auto-lock turned off in Home — pending auto-lock cancelled');
+      clearTimeout(this.relockTimer);
+      this.relockTimer = null;
+    }
+    this.log.info(`Auto-lock is now ${this.homeAutoLockSec ? `${this.homeAutoLockSec} s` : 'OFF'} (set in ${from})`);
   }
 
   armRelock(why) {
@@ -1067,7 +1191,7 @@ class NukiMqttEvents {
     if (this.doorOpen === true) { this.log.info(`Unlocked (${why}) — will auto-lock after the door closes`); return; }
     const delay = this.relockDelay();
     if (delay === null) return;
-    this.log.info(`Auto-lock in ${delay} s (${why})`);
+    this.log.info(`Auto-lock in ${delay} s (${why}) — ${this.homeAutoLock() !== null ? 'time set in the Home app' : 'time from the plugin settings'}`);
     this.relockTimer = setTimeout(() => {
       this.relockTimer = null;
       if (this.doorOpen === true || !UNLOCKED_STATES.includes(this.nukiState)) return;
@@ -1102,6 +1226,7 @@ class NukiMqttEvents {
         actuate: (a, why) => this.actuate(a, why),
         isDoorOpen: () => this.doorOpen,
         onChildLock: (on) => this.applyChild(on),
+        onAutoRelock: (sec) => this.setHomeAutoLock(sec, 'Home (Matter)'),
         onCodes: (list, fresh, userIndex) => this.onCodes(list, fresh, userIndex),
         onCodesRemoved: (what) => this.onCodesRemoved(what),
         onSchedule: (userIndex, sched) => this.onSchedule(userIndex, sched),

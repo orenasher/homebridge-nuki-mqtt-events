@@ -2,6 +2,16 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.20.0
+
+### English
+- **Fix: auto-lock off in the Home app now really means off.** Before, when auto-lock was turned off in Home, an older time saved in the plugin settings (for example 30 s) could still lock the door. Now the choice made in the Home app always wins, and the log says where the time came from.
+- New **"Lock LED" switch**: turns the LED light on the lock off and on from the Home app (Nuki Web token needed). Turn it on in the settings page under features, and give it a name.
+
+### עברית
+- **תיקון: כיבוי הנעילה האוטומטית באפליקציית הבית מכבה אותה באמת.** עד עכשיו, גם אחרי שכיבו את הנעילה האוטומטית ב‑Home, זמן ישן ששמור בהגדרות הפלאגין (למשל 30 שניות) עדיין נעל את הדלת. מעכשיו מה שנבחר באפליקציית הבית קובע תמיד, והלוג מציין מאיפה הגיע הזמן.
+- **מתג "לד המנעול"** חדש: מכבה ומדליק את נורת הלד על המנעול מאפליקציית הבית (צריך טוקן Nuki Web). מפעילים אותו בדף ההגדרות תחת היכולות, ונותנים לו שם.
+
 ## 1.19.0
 
 ### English

@@ -62,6 +62,13 @@ class NukiWeb {
     await request(this.token, 'POST', `/smartlock/${this.id}/config`, cfg);
   }
 
+  // LED on the Smart Lock (on/off). Same whole-config rule as the button.
+  async setLedEnabled(enabled) {
+    const lock = await this.get();
+    const cfg = { ...lock.config, ledEnabled: enabled };
+    await request(this.token, 'POST', `/smartlock/${this.id}/config`, cfg);
+  }
+
   // Keypad codes (authorization type 13). Needs the token scope "View and manage authorizations".
   async listAuths() {
     const id = await this.findId();

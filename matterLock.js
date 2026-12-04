@@ -257,7 +257,10 @@ async function startMatterLock(p, o) {
     }
   }
   if (ev.autoRelockTime$Changed) {
-    ev.autoRelockTime$Changed.on((v) => p.log.info(`Matter lock: Home set autoRelockTime = ${v} s`));
+    ev.autoRelockTime$Changed.on((v) => {
+      p.log.info(`Matter lock: Home set autoRelockTime = ${v} s`);
+      if (p.onAutoRelock) p.onAutoRelock(Number(v) || 0);
+    });
   }
   if (ev.operatingMode$Changed) {
     ev.operatingMode$Changed.on((v) => p.log.info(`Matter lock: Home set operatingMode = ${v}`));

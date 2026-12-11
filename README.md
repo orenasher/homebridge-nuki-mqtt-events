@@ -26,6 +26,18 @@ Your Nuki Smart Lock as a **real Matter lock in Apple Home**, straight from Home
 
 ---
 
+<!-- community-links:start -->
+> [!TIP]
+> **💬 Apple Home Israel · בית חכם – the smart-home community on WhatsApp**
+> Get help with setup, ask questions, share ideas, and be the first to hear about new plugins and updates.
+>
+> [![Join the WhatsApp community](https://img.shields.io/badge/WhatsApp-Join%20the%20community-25D366?logo=whatsapp&logoColor=white&style=for-the-badge)](https://chat.whatsapp.com/CeHGsakbDbu6c12ygPSpp5) [![Follow the WhatsApp channel](https://img.shields.io/badge/WhatsApp-Follow%20the%20channel-128C7E?logo=whatsapp&logoColor=white&style=for-the-badge)](https://whatsapp.com/channel/0029VaLzt1m77qVO7DFHaY2M)
+>
+> **💬 קהילת בית חכם – Apple Home Israel בוואטסאפ**
+> עזרה בהתקנה, שאלות, רעיונות לאוטומציות – והכי חשוב: שומעים ראשונים על פלאגינים חדשים ועדכונים.
+> 👥 **[הצטרפו לקהילה](https://chat.whatsapp.com/CeHGsakbDbu6c12ygPSpp5)** · 📢 **[עקבו אחרי הערוץ](https://whatsapp.com/channel/0029VaLzt1m77qVO7DFHaY2M)**
+<!-- community-links:end -->
+
 ## Contents
 1. [Install](#1-install)
 2. [Settings page — pick a setup](#2-settings-page--pick-a-setup)
@@ -43,6 +55,9 @@ Your Nuki Smart Lock as a **real Matter lock in Apple Home**, straight from Home
 
 ## 1. Install
 In Homebridge: **Plugins** → search **homebridge-nuki-mqtt-events** → Install. Homebridge 1.8+ or 2.x, Node 20+.
+
+
+> 💬 **Need help?** Ask in the [WhatsApp community](https://chat.whatsapp.com/CeHGsakbDbu6c12ygPSpp5) · 📢 [Follow the channel](https://whatsapp.com/channel/0029VaLzt1m77qVO7DFHaY2M) for new plugins and updates.
 
 ## 2. Settings page — pick a setup
 Open the plugin's **Settings**. The page is in **English or Hebrew** (switch at the top).
@@ -154,3 +169,17 @@ The log shows everything the plugin does (`Matter lock:`, `Access codes:`, `Chil
 
 ## Support
 If this plugin helps you: https://paypal.me/orenasher
+
+<!-- community-links-footer:start -->
+## 💬 Community · קהילה
+
+**English** – Join **Apple Home Israel**, the smart-home community on WhatsApp: help with setup, questions, automation ideas, and news about new plugins and updates first.
+
+- 👥 [Join the WhatsApp community](https://chat.whatsapp.com/CeHGsakbDbu6c12ygPSpp5)
+- 📢 [Follow the WhatsApp channel](https://whatsapp.com/channel/0029VaLzt1m77qVO7DFHaY2M)
+
+**עברית** – הצטרפו לקהילת **בית חכם – Apple Home Israel** בוואטסאפ: עזרה בהתקנה, שאלות, רעיונות לאוטומציות, ושומעים ראשונים על פלאגינים חדשים ועדכונים.
+
+- 👥 [הצטרפו לקהילה בוואטסאפ](https://chat.whatsapp.com/CeHGsakbDbu6c12ygPSpp5)
+- 📢 [עקבו אחרי הערוץ בוואטסאפ](https://whatsapp.com/channel/0029VaLzt1m77qVO7DFHaY2M)
+<!-- community-links-footer:end -->

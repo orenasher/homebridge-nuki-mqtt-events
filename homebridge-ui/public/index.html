@@ -120,13 +120,38 @@
   <!-- 2 connect the Nuki -->
   <div class="nk-card">
     <h3><span class="nk-step">2</span><span data-t="mqtt.title"></span></h3>
-    <ol class="nk-steps">
+    <p class="nk-hint" data-t="conn.help"></p>
+    <div class="nk-presets" id="nk-conn" role="radiogroup" style="margin-bottom: 0.8rem"></div>
+    <ol class="nk-steps" id="nk-mqtt-steps">
       <li data-t="mqtt.s1"></li>
       <li data-t="mqtt.s2"></li>
       <li><span data-t="mqtt.s3"></span> <b class="nk-ltr" id="nk-ip"></b></li>
       <li><span data-t="mqtt.s4"></span> <b class="nk-ltr" id="nk-port">1883</b></li>
       <li data-t="mqtt.s5"></li>
     </ol>
+    <div id="nk-bridge" style="display: none">
+      <ol class="nk-steps">
+        <li data-t="br.s1"></li>
+        <li data-t="br.s2"></li>
+        <li data-t="br.s3"></li>
+      </ol>
+      <div class="nk-field">
+        <label for="nk-br-host" data-t="br.host"></label>
+        <div class="nk-row">
+          <input type="text" class="form-control" id="nk-br-host" autocomplete="off" dir="ltr" placeholder="192.168.1.50" />
+          <button type="button" class="btn btn-outline-primary m-0" id="nk-br-find" data-t="br.find"></button>
+        </div>
+      </div>
+      <div class="nk-field">
+        <label for="nk-br-token" data-t="br.token"></label>
+        <div class="nk-row">
+          <input type="password" class="form-control" id="nk-br-token" autocomplete="off" dir="ltr" />
+          <button type="button" class="btn btn-primary m-0" id="nk-br-test" data-t="br.test"></button>
+        </div>
+        <div id="nk-br-result" class="nk-hint"></div>
+      </div>
+      <p class="nk-hint" data-t="br.note"></p>
+    </div>
   </div>
 
   <!-- 3 Nuki Web -->
@@ -249,6 +274,28 @@
         'mqtt.s3': 'Host (כתובת):',
         'mqtt.s4': 'Port:',
         'mqtt.s5': 'שם משתמש וסיסמה משאירים ריקים, ומפעילים את "Allow lock actions". שומרים.',
+        'conn.help': 'איך הנוקי שלכם מתחבר?',
+        'conn.mqtt': 'MQTT (מומלץ)',
+        'conn.mqtt.d': 'נוקי עם Wi‑Fi או Thread: Smart Lock 3.0 Pro, דור 4, דור 5, Ultra, Go',
+        'conn.bridge': 'Nuki Bridge',
+        'conn.bridge.d': 'מנעולים ישנים בלי MQTT (Smart Lock 1.0 / 2.0 / 3.0), דרך ה‑Bridge',
+        'br.s1': 'באפליקציית Nuki בוחרים את ה‑Bridge ← Manage Bridge ← HTTP API ← מפעילים.',
+        'br.s2': 'מעתיקים את ה‑Token שמופיע שם ומדביקים למטה.',
+        'br.s3': 'כתובת ה‑Bridge: לוחצים "חיפוש", או מקלידים את ה‑IP שמופיע באותו מסך.',
+        'br.host': 'כתובת ה‑Bridge (IP)',
+        'br.find': 'חיפוש',
+        'br.finding': 'מחפש…',
+        'br.found': '✅ נמצא Bridge בכתובת {ip}',
+        'br.notFound': 'לא נמצא Bridge אוטומטית — הקלידו את ה‑IP מאפליקציית Nuki.',
+        'br.token': 'Token של ה‑Bridge',
+        'br.test': 'בדיקה',
+        'br.testing': 'בודק…',
+        'br.ok': '✅ מחובר ל‑Bridge. מנעולים: {locks}',
+        'br.noLock': '⚠️ ה‑Bridge עונה, אבל אין עליו מנעול.',
+        'br.bad': '❌ ה‑Token לא נכון. העתיקו אותו שוב מאפליקציית Nuki.',
+        'br.failed': '❌ אין חיבור ל‑Bridge: {msg}',
+        'br.none': 'מלאו כתובת ו‑Token קודם.',
+        'br.note': 'ה‑Bridge שולח כל שינוי מיד לפורט 8891 בשרת הזה, ובנוסף הפלאגין בודק אותו כל 30 שניות. במצב Bridge אין מתגי טביעת אצבע (ה‑Bridge לא מדווח מי פתח). אחרי שמירה — מפעילים מחדש את Homebridge.',
         'web.title': 'טוקן Nuki Web (לנעילת ילדים ולקודים)',
         'web.help': 'נדרש לנעילת ילדים ולסנכרון קודים מ‑Home לקודן. אפשר לדלג אם לא צריך אותם.',
         'web.s1': 'נכנסים ל‑web.nuki.io ← בתפריט: API ← Generate API token.',
@@ -368,6 +415,28 @@
         'mqtt.s3': 'Host:',
         'mqtt.s4': 'Port:',
         'mqtt.s5': 'Leave user and password empty, and turn on "Allow lock actions". Save.',
+        'conn.help': 'How does your Nuki connect?',
+        'conn.mqtt': 'MQTT (recommended)',
+        'conn.mqtt.d': 'Nuki with Wi‑Fi or Thread: Smart Lock 3.0 Pro, 4th gen, 5th gen, Ultra, Go',
+        'conn.bridge': 'Nuki Bridge',
+        'conn.bridge.d': 'Older locks without MQTT (Smart Lock 1.0 / 2.0 / 3.0), through the Bridge',
+        'br.s1': 'In the Nuki app, select the Bridge → Manage Bridge → HTTP API → turn it on.',
+        'br.s2': 'Copy the token shown there and paste it below.',
+        'br.s3': 'Bridge address: press "Find", or type the IP shown on the same screen.',
+        'br.host': 'Bridge address (IP)',
+        'br.find': 'Find',
+        'br.finding': 'Searching…',
+        'br.found': '✅ Bridge found at {ip}',
+        'br.notFound': 'No Bridge found automatically — type the IP from the Nuki app.',
+        'br.token': 'Bridge token',
+        'br.test': 'Test',
+        'br.testing': 'Testing…',
+        'br.ok': '✅ Connected to the Bridge. Locks: {locks}',
+        'br.noLock': '⚠️ The Bridge answers, but has no lock paired.',
+        'br.bad': '❌ Wrong token. Copy it again from the Nuki app.',
+        'br.failed': '❌ Cannot reach the Bridge: {msg}',
+        'br.none': 'Fill in the address and token first.',
+        'br.note': 'The Bridge pushes every change right away to port 8891 on this server, and the plugin also checks it every 30 seconds. In Bridge mode there are no fingerprint switches (the Bridge does not say who opened). After saving, restart Homebridge.',
         'web.title': 'Nuki Web token (child lock and codes)',
         'web.help': 'Needed for the child lock and for codes from Home on the keypad. Skip it if you do not need them.',
         'web.s1': 'Go to web.nuki.io → menu: API → Generate API token.',
@@ -814,9 +883,65 @@
       box.appendChild(toggle('nk-c-keypad', cfg.keypad && cfg.keypad.enabled, 'c.keypad', null, async (v) => { obj('keypad').enabled = v; await save(); renderAll(); }));
     }
 
+    const bridgeOn = () => cfg.connection === 'bridge';
+
+    function renderConn() {
+      const box = $('nk-conn');
+      box.innerHTML = '';
+      for (const c of ['mqtt', 'bridge']) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'nk-preset';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String((c === 'bridge') === bridgeOn()));
+        b.innerHTML = `<span class="nk-ico">${c === 'bridge' ? '🌉' : '📶'}</span><b>${esc(t('conn.' + c))}</b><span>${esc(t('conn.' + c + '.d'))}</span>`;
+        b.addEventListener('click', async () => {
+          if (c === 'bridge') cfg.connection = 'bridge'; else delete cfg.connection;
+          await save();
+          renderAll();
+        });
+        box.appendChild(b);
+      }
+      $('nk-mqtt-steps').style.display = bridgeOn() ? 'none' : '';
+      $('nk-bridge').style.display = bridgeOn() ? '' : 'none';
+      const br = cfg.bridge || {};
+      for (const [id, v] of [['nk-br-host', br.host], ['nk-br-token', br.token]]) if (document.activeElement !== $(id)) $(id).value = v || '';
+    }
+
+    async function findBridge() {
+      const res = $('nk-br-result');
+      res.textContent = t('br.finding');
+      try {
+        const r = await homebridge.request('/bridge-find');
+        if (r.bridges && r.bridges.length) {
+          const b = r.bridges[0];
+          obj('bridge').host = b.ip;
+          if (b.port && b.port !== 8080) cfg.bridge.port = b.port; else delete cfg.bridge.port;
+          await save();
+          $('nk-br-host').value = b.ip;
+          res.textContent = t('br.found', { ip: b.ip });
+        } else res.textContent = t('br.notFound');
+      } catch (e) { res.textContent = t('br.notFound'); }
+    }
+
+    async function testBridge() {
+      const res = $('nk-br-result');
+      const br = cfg.bridge || {};
+      if (!br.host || !br.token) { res.textContent = t('br.none'); return; }
+      res.textContent = t('br.testing');
+      try {
+        const r = await homebridge.request('/bridge-test', { host: br.host, port: br.port, token: br.token, plainToken: br.plainToken });
+        res.textContent = r.locks && r.locks.length ? t('br.ok', { locks: r.locks.map((l) => l.name).join(', ') }) : t('br.noLock');
+      } catch (e) {
+        const code = e && e.error && e.error.code;
+        res.textContent = code === 'badToken' ? t('br.bad') : t('br.failed', { msg: (e && e.message) || String(e) });
+      }
+    }
+
     function renderAll() {
       renderStatus();
       renderPresets();
+      renderConn();
       $('nk-ip').textContent = ips.length ? ips.join(' / ') : '—';
       $('nk-port').textContent = String(cfg.brokerPort || 1883);
       const needWeb = preset() !== 'fingerprint';
@@ -869,6 +994,10 @@
       }
       $('nk-token').addEventListener('change', async () => { obj('childLock').token = $('nk-token').value.trim() || undefined; if (preset() !== 'custom') cfg.childLock.style = 'matter'; await save(); });
       $('nk-test').addEventListener('click', testToken);
+      $('nk-br-host').addEventListener('change', async () => { obj('bridge').host = $('nk-br-host').value.trim() || undefined; await save(); });
+      $('nk-br-token').addEventListener('change', async () => { obj('bridge').token = $('nk-br-token').value.trim() || undefined; await save(); });
+      $('nk-br-find').addEventListener('click', findBridge);
+      $('nk-br-test').addEventListener('click', testBridge);
       $('nk-add-switch').addEventListener('click', async () => {
         const list = cfg.switches && cfg.switches.length ? cfg.switches : [{ name: 'Nuki Fingerprint', sources: ['fingerprint'] }];
         list.push({ name: 'Nuki Code', sources: ['code'] });
@@ -879,6 +1008,7 @@
       $('nk-adv').addEventListener('toggle', () => { if ($('nk-adv').open) homebridge.showSchemaForm(); else homebridge.hideSchemaForm(); });
       homebridge.hideSchemaForm();
       if (cfg.childLock && cfg.childLock.token) testToken();
+      if (bridgeOn() && cfg.bridge && cfg.bridge.host && cfg.bridge.token) testBridge();
     }
 
     // The advanced form below changed something: take it over

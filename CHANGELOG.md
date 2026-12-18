@@ -2,6 +2,20 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.21.0
+
+### English
+- 🌉 **Older Nuki locks are now supported, through the Nuki Bridge.** Smart Lock 1.0, 2.0 and 3.0 (and any Nuki paired with a Bridge) have no MQTT, so until now they could not use this plugin. Choose **Nuki Bridge** in step 2 of the settings, press **Find**, paste the Bridge token and press **Test**. The lock then appears in Apple Home as a Matter lock with lock / unlock / unlatch, lock after closing, notifications, battery, keypad battery, the Nuki door sensor and the door alerts.
+- ⚡ **Instant updates**: the Bridge pushes every change to the plugin right away (callback), and the plugin also checks it every 30 seconds as a backup. The token is sent hashed, never in plain text.
+- ✅ **Nothing changes for MQTT locks** (Smart Lock 3.0 Pro, 4th gen, 5th gen, Ultra, Go): MQTT stays the default, and the new code only runs when Nuki Bridge is chosen.
+- ℹ️ With the Bridge, fingerprint / code switches and the keypad button are not available, because the Bridge does not report who opened. The history and "who opened" from Nuki Web still work.
+
+### עברית
+- 🌉 **תמיכה במנעולי נוקי ישנים, דרך ה‑Nuki Bridge.** ל‑Smart Lock 1.0, 2.0 ו‑3.0 (ולכל נוקי שמחובר ל‑Bridge) אין MQTT, ולכן עד עכשיו הם לא עבדו עם הפלאגין. בשלב 2 בהגדרות בוחרים **Nuki Bridge**, לוחצים **חיפוש**, מדביקים את ה‑Token של ה‑Bridge ולוחצים **בדיקה**. המנעול מופיע באפליקציית הבית כמנעול Matter, עם נעילה / ביטול נעילה / פתיחת דלת, נעילה אחרי סגירה, התראות, סוללה, סוללת הקודן, חיישן הדלת של נוקי והתראות הדלת.
+- ⚡ **עדכון מיידי**: ה‑Bridge שולח לפלאגין כל שינוי מיד (callback), ובנוסף הפלאגין בודק אותו כל 30 שניות לגיבוי. ה‑Token נשלח מוצפן, אף פעם לא כטקסט גלוי.
+- ✅ **במנעולי MQTT לא השתנה כלום** (Smart Lock 3.0 Pro, דור 4, דור 5, Ultra, Go): MQTT נשאר ברירת המחדל, והקוד החדש רץ רק כשבוחרים Nuki Bridge.
+- ℹ️ עם ה‑Bridge אין מתגי טביעת אצבע / קוד ואין את כפתור הקודן, כי ה‑Bridge לא מדווח מי פתח. ההיסטוריה ו"מי פתח" מ‑Nuki Web ממשיכים לעבוד.
+
 ## 1.20.3
 
 ### English

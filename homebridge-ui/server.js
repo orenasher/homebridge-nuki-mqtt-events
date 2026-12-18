@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { HomebridgePluginUiServer, RequestError } = require('@homebridge/plugin-ui-utils');
 const { NukiWeb } = require('../nukiWeb');
+const { NukiBridge, discoverBridges } = require('../bridge');
 
 class UiServer extends HomebridgePluginUiServer {
   constructor() {
@@ -15,6 +16,8 @@ class UiServer extends HomebridgePluginUiServer {
     this.onRequest('/nuki-web', (p) => this.nukiWeb(p || {}));
     this.onRequest('/test-alert', (p) => this.testAlert(p || {}));
     this.onRequest('/changelog', () => this.changelog());
+    this.onRequest('/bridge-find', () => this.bridgeFind());
+    this.onRequest('/bridge-test', (p) => this.bridgeTest(p || {}));
     this.ready();
   }
 
@@ -51,6 +54,23 @@ class UiServer extends HomebridgePluginUiServer {
       versions.push({ version: head.trim(), en: pick('English'), he: pick('עברית') });
     }
     return { versions };
+  }
+
+  // Nuki Bridge: bridges Nuki's servers know on this network
+  async bridgeFind() {
+    try { return { bridges: await discoverBridges() }; } catch (e) { return { bridges: [] }; }
+  }
+
+  // Nuki Bridge: checks the IP + token and lists the locks on it
+  async bridgeTest({ host, port, token, plainToken }) {
+    if (!host || !token) throw new RequestError('missing', { code: 'missing' });
+    const b = new NukiBridge({ host: String(host).trim(), port, token: String(token).trim(), plainToken, log: console });
+    try {
+      const list = await b.list();
+      return { locks: list.filter((d) => d.deviceType !== 2).map((d) => ({ name: d.name, nukiId: Number(d.nukiId).toString(16).toUpperCase(), deviceType: d.deviceType })) };
+    } catch (e) {
+      throw new RequestError(e.message, { code: /401|wrong token/.test(e.message) ? 'badToken' : 'failed' });
+    }
   }
 
   // Checks the token and lists the people on the lock (for "who opened")

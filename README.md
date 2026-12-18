@@ -4,7 +4,7 @@
 
 **[עברית — לחצו כאן](README.he.md)** · **[What's new](CHANGELOG.md)**
 
-Your Nuki Smart Lock as a **real Matter lock in Apple Home**, straight from Homebridge, with no Home Assistant, Mosquitto or extra bridge. The lock talks to the plugin over its built-in **MQTT**.
+Your Nuki Smart Lock as a **real Matter lock in Apple Home**, straight from Homebridge, with no Home Assistant or Mosquitto. The lock talks to the plugin over its built-in **MQTT** — or, for older locks without MQTT (Smart Lock 1.0 / 2.0 / 3.0), through the **Nuki Bridge**.
 
 ![Features](docs/images/features-en.png)
 
@@ -22,7 +22,18 @@ Your Nuki Smart Lock as a **real Matter lock in Apple Home**, straight from Home
 | 🕒 **Activity history** | The last 20 actions in the settings page: who, what, when and how. |
 | 👆 **Fingerprint switch** | A switch for automations, e.g. open by fingerprint → disarm the alarm. |
 
-**Tested on the Nuki Smart Lock Ultra.** It should work with every Nuki that has built-in MQTT (Smart Lock Pro, Smart Lock Go, Smart Lock 4th gen / Pro 4th gen, Smart Lock 3.0 Pro), but those have not been tested yet — reports are welcome.
+## Supported locks
+
+| Lock | How it connects | Status |
+|---|---|---|
+| Nuki Smart Lock Ultra | MQTT (built in) | ✅ Tested |
+| Nuki Smart Lock Pro (5th gen) · Smart Lock (5th gen) · Smart Lock Go | MQTT (built in) | Should work (Nuki MQTT API) |
+| Nuki Smart Lock 4th gen · Pro 4th gen | MQTT (built in) | Should work (Nuki MQTT API) |
+| Nuki Smart Lock 3.0 Pro (firmware 3.5.12 or later) | MQTT (built in) | Should work (Nuki MQTT API) |
+| Nuki Smart Lock 3.0 · 2.0 · 1.0 | **Nuki Bridge** (HTTP API) | New in 1.21.0 |
+| Any of the above, paired with a Nuki Bridge (Wi-Fi off) | **Nuki Bridge** (HTTP API) | New in 1.21.0 |
+
+With the **Bridge** you get the lock in Home (lock, unlock, unlatch), lock after closing, notifications, battery, keypad battery, the Nuki door sensor and the door alerts. Fingerprint / code switches and the keypad button need MQTT (the Bridge does not report who opened). Reports from more locks are welcome.
 
 ---
 
@@ -92,6 +103,15 @@ Once, in the **Nuki app**:
 3. Leave user and password empty. Turn on **Allow lock actions**. Save.
 
 The status box at the top of the settings page shows **Connected** once the lock has sent its first message.
+
+### Nuki with a Bridge (Smart Lock 1.0 / 2.0 / 3.0)
+Locks without MQTT connect through the **Nuki Bridge** instead:
+1. In the **Nuki app**, select the **Bridge** → **Manage Bridge** → **HTTP API** → turn it on. Copy the **token**.
+2. In the plugin's settings page, step 2, choose **Nuki Bridge**.
+3. Press **Find** (or type the Bridge IP from the same screen in the Nuki app), paste the token and press **Test** — it shows the lock's name.
+4. Restart Homebridge. The log shows `Bridge … connected` and `callback added`.
+
+The Bridge pushes every change to port **8891** on the Homebridge server (change it under Advanced if it is taken), and the plugin also checks it every 30 seconds.
 
 ## 4. Nuki Web token (child lock & codes)
 Needed only for the child lock, the LED switch and Home codes on the keypad.
@@ -164,7 +184,9 @@ So the alarm is disarmed only by fingerprint, never when the door is opened from
 ## 11. Troubleshooting
 | Problem | Fix |
 |---|---|
-| Status: "No message yet" | Check MQTT in the Nuki app (host = Homebridge IP, port 1883). |
+| Status: "No message yet" | Check MQTT in the Nuki app (host = Homebridge IP, port 1883). With a Bridge: press **Test** in step 2 and check the log for `Bridge`. |
+| Bridge: "wrong token (401)" | Copy the token again from the Nuki app (Bridge → Manage Bridge → HTTP API). |
+| Bridge: "no callback" in the log | The Bridge holds at most 3 callbacks — remove an old one, or leave it: the plugin then checks every 30 s. |
 | Home says "No response" | Restart Homebridge. Still not? Reset the pairing (section 5) and add it again. |
 | Lock/unlock from Home does nothing | Turn on **Allow lock actions** in the Nuki MQTT settings. |
 | Child lock error 423 in the log | The lock was still applying the previous change; the plugin retries by itself. |

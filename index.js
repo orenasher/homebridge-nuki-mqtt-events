@@ -76,7 +76,8 @@ class NukiMqttEvents {
     this.api = api;
     this.cached = new Map();
     this.switches = [];
-    this.mode = this.config.brokerMode || (this.config.host ? 'external' : 'embedded');
+    // connection: 'mqtt' (default — Nuki with Wi-Fi / Thread) or 'bridge' (Nuki Bridge HTTP API, e.g. Smart Lock 2.0)
+    this.mode = this.config.connection === 'bridge' ? 'bridge' : this.config.brokerMode || (this.config.host ? 'external' : 'embedded');
     this.deviceKey = this.config.deviceId || 'nuki';
     this.prefix = this.config.topicPrefix || 'nuki';
     this.nukiId = this.config.deviceId || null; // learned from incoming topics when not configured
@@ -93,7 +94,8 @@ class NukiMqttEvents {
     this.battery = { percent: null, charging: null, critical: false };
     api.on('didFinishLaunching', () => {
       this.setup();
-      if (this.mode === 'embedded') this.startBroker(); else this.connect();
+      if (this.mode === 'bridge') this.startBridge();
+      else if (this.mode === 'embedded') this.startBroker(); else this.connect();
       if (this.lockCfg) this.startLock();
       if (this.childCfg) this.startChildLock();
       if (this.lockCfg && this.lockCfg.accessCodes !== false) this.loadCodes();
@@ -116,6 +118,7 @@ class NukiMqttEvents {
       try { require('fs').unwatchFile(this.testFile()); } catch (e) { /* not watched */ }
       if (this.client) this.client.end(true);
       if (this.broker) this.broker.close();
+      if (this.bridge) this.bridge.close();
       if (this.matter) this.matter.close().catch(() => {});
     });
   }
@@ -450,7 +453,7 @@ class NukiMqttEvents {
         if (this.nukiState !== 1 || recent) return;
         // Only trust "locked" when the Nuki is connected and its state is current (not right after a restart)
         const settle = this.forcedSettleMs ?? 30000;
-        const embedded = this.mode === 'embedded';
+        const embedded = this.mode === 'embedded' || this.mode === 'bridge';
         const fresh = embedded
           ? this.nukiOnline === true && openedAt - (this.nukiOnlineAt || 0) > settle
           : openedAt - (this.startedAt || 0) > settle * 4;
@@ -1266,17 +1269,18 @@ class NukiMqttEvents {
 
   // Send a lock action to the Nuki and wait until it reports the target state.
   actuate(action, why) {
-    if (!this.nukiId) return Promise.reject(new Error('Nuki device ID not known yet (no MQTT message received from the lock)'));
+    if (!this.nukiId) return Promise.reject(new Error(this.mode === 'bridge' ? 'no lock found on the Nuki Bridge yet' : 'Nuki device ID not known yet (no MQTT message received from the lock)'));
     // unlatch = open the door (pull the latch); it is sent even when the lock is already unlocked
     const done = action === 'lock' ? (s) => s === 1 : action === 'unlatch' ? (s) => s === 5 || s === 7 : (s) => UNLOCKED_STATES.includes(s);
     if (action !== 'unlatch' && done(this.nukiState)) return Promise.resolve();
     const code = ACTIONS[action] || ACTIONS.unlock;
-    const topic = `${this.prefix}/${this.nukiId}/lockAction`;
+    const topic = this.mode === 'bridge' ? 'Bridge /lockAction' : `${this.prefix}/${this.nukiId}/lockAction`;
     this.log.info(`${{ lock: 'Locking', unlock: 'Unlocking', unlatch: 'Opening (unlatch)' }[action] || action} Nuki (${why}) → ${topic} = ${code}`);
     const op = { action: action === 'unlatch' ? 'unlock' : action, at: Date.now() };
     if (why === 'Home (Matter)' || why === 'Matter auto-relock') this.matterOp = op; else this.pluginOp = op;
     this.touchLock();
-    this.publish(topic, String(code));
+    if (this.mode === 'bridge') this.bridge.lockAction(code).catch((e) => this.log.warn(`Bridge: ${e.message}`));
+    else this.publish(topic, String(code));
     const timeoutMs = (Number(this.lockCfg && this.lockCfg.actionTimeout) || 30) * 1000;
     return new Promise((resolve, reject) => {
       const w = {
@@ -1287,7 +1291,7 @@ class NukiMqttEvents {
       };
       w.timer = setTimeout(() => {
         this.stateWaiters.delete(w);
-        reject(new Error(`Nuki did not report ${action === 'lock' ? 'locked' : 'unlocked'} within ${timeoutMs / 1000} s — is "lock actions" allowed in the Nuki MQTT settings?`));
+        reject(new Error(`Nuki did not report ${action === 'lock' ? 'locked' : 'unlocked'} within ${timeoutMs / 1000} s — ${this.mode === 'bridge' ? 'is the Bridge connected to the lock?' : 'is "lock actions" allowed in the Nuki MQTT settings?'}`));
       }, timeoutMs);
       this.stateWaiters.add(w);
     });
@@ -1481,6 +1485,44 @@ class NukiMqttEvents {
     this.client.on('message', (topic, buf, packet) => {
       this.onMqtt(topic, buf.toString().trim(), !!packet.retain);
     });
+  }
+
+  // ---------- Nuki Bridge (HTTP API) — locks without MQTT, e.g. Smart Lock 2.0 ----------
+
+  startBridge() {
+    const { NukiBridge } = require('./bridge');
+    const b = this.config.bridge || {};
+    if (!b.token) { this.log.error('Bridge: no token — copy it from the Nuki app (Bridge → Manage Bridge → HTTP API) into the settings'); return; }
+    this.bridge = new NukiBridge({
+      host: b.host, port: b.port, token: b.token, plainToken: b.plainToken,
+      nukiId: this.config.deviceId, callbackPort: b.callbackPort, callbackHost: b.callbackHost,
+      pollSeconds: b.pollSeconds, log: this.log,
+    });
+    this.bridge.on('device', (d) => {
+      // Same hex ID as in MQTT topics and the Nuki app (the Bridge gives it in decimal)
+      const hex = Number(d.nukiId).toString(16).toUpperCase();
+      if (!this.config.deviceId) this.nukiId = hex;
+      this.writeStatus();
+    });
+    this.bridge.on('state', (s, from) => this.onBridgeState(s, from));
+    this.bridge.start().catch((e) => this.log.error(`Bridge: ${e.stack || e.message}`));
+  }
+
+  onBridgeState(s, from) {
+    this.lastSeen = new Date().toISOString();
+    if (!this.nukiOnline) { this.nukiOnline = true; this.nukiOnlineAt = Date.now(); }
+    if (!this.statusAt || Date.now() - this.statusAt > 60000) { this.statusAt = Date.now(); this.writeStatus(); }
+    if (this.config.logEvents !== false && from === 'callback') this.log.debug(`Bridge callback: ${JSON.stringify(s)}`);
+    if (s.state != null) this.onNukiState(String(s.state));
+    if (this.lockCfg || this.hapLock) {
+      if (s.batteryChargeState != null) this.onBattery('batteryChargeState', String(s.batteryChargeState));
+      if (s.batteryCharging != null) this.onBattery('batteryCharging', String(s.batteryCharging));
+      if (s.batteryCritical != null) this.onBattery('batteryCritical', String(s.batteryCritical));
+    }
+    if (s.keypadBatteryCritical != null) this.onKeypadBattery(String(s.keypadBatteryCritical));
+    // Nuki door sensor (if there is one): 2 closed, 3 open — otherwise the "Door Open" switch from Home automations
+    const ds = Number(s.doorsensorState);
+    if (this.lockCfg && (ds === 2 || ds === 3) && (this.config.bridge || {}).doorSensor !== false) this.setDoor(ds === 3, 'Nuki door sensor');
   }
 
   handle(payload) {

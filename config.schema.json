@@ -43,6 +43,79 @@
         "type": "string",
         "default": "Nuki MQTT Events"
       },
+      "connection": {
+        "title": "How the Nuki connects",
+        "type": "string",
+        "default": "mqtt",
+        "oneOf": [
+          {
+            "title": "MQTT — Nuki with Wi-Fi or Thread (Smart Lock 3.0 Pro, 4th gen, 5th gen, Ultra, Go)",
+            "enum": [
+              "mqtt"
+            ]
+          },
+          {
+            "title": "Nuki Bridge — Smart Lock 1.0 / 2.0 / 3.0 or any lock paired with a Bridge",
+            "enum": [
+              "bridge"
+            ]
+          }
+        ],
+        "description": "Older locks without MQTT connect through the Nuki Bridge (its HTTP API). Default: MQTT."
+      },
+      "bridge": {
+        "title": "Nuki Bridge",
+        "type": "object",
+        "condition": {
+          "functionBody": "return model.connection === 'bridge';"
+        },
+        "properties": {
+          "host": {
+            "title": "Bridge IP",
+            "type": "string",
+            "placeholder": "192.168.1.50",
+            "description": "Empty = found automatically (needs internet on the Bridge)."
+          },
+          "port": {
+            "title": "Bridge port",
+            "type": "integer",
+            "default": 8080
+          },
+          "token": {
+            "title": "Bridge token",
+            "type": "string",
+            "description": "Nuki app → the Bridge → Manage Bridge → HTTP API: turn it on and copy the token."
+          },
+          "plainToken": {
+            "title": "Send the token as plain text (only for very old Bridge firmware)",
+            "type": "boolean",
+            "default": false
+          },
+          "callbackPort": {
+            "title": "Callback port on this server",
+            "type": "integer",
+            "default": 8891,
+            "description": "The Bridge pushes every change to this port."
+          },
+          "callbackHost": {
+            "title": "Callback IP of this server",
+            "type": "string",
+            "placeholder": "automatic",
+            "description": "Only if this server has several network cards."
+          },
+          "pollSeconds": {
+            "title": "Check the Bridge every (seconds)",
+            "type": "integer",
+            "default": 30,
+            "minimum": 10
+          },
+          "doorSensor": {
+            "title": "Use the Nuki door sensor (if the lock has one)",
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "brokerMode": {
         "title": "MQTT broker",
         "type": "string",
@@ -60,14 +133,17 @@
               "external"
             ]
           }
-        ]
+        ],
+        "condition": {
+          "functionBody": "return model.connection !== 'bridge';"
+        }
       },
       "brokerPort": {
         "title": "Built-in broker port",
         "type": "integer",
         "default": 1883,
         "condition": {
-          "functionBody": "return model.brokerMode !== 'external';"
+          "functionBody": "return model.connection !== 'bridge' && (model.brokerMode !== 'external');"
         }
       },
       "host": {
@@ -75,7 +151,7 @@
         "type": "string",
         "placeholder": "10.167.175.232",
         "condition": {
-          "functionBody": "return model.brokerMode === 'external';"
+          "functionBody": "return model.connection !== 'bridge' && (model.brokerMode === 'external');"
         }
       },
       "port": {
@@ -83,17 +159,23 @@
         "type": "integer",
         "default": 1883,
         "condition": {
-          "functionBody": "return model.brokerMode === 'external';"
+          "functionBody": "return model.connection !== 'bridge' && (model.brokerMode === 'external');"
         }
       },
       "username": {
         "title": "MQTT username",
         "type": "string",
-        "description": "Built-in broker: the login the Nuki lock (and Home Assistant, if used) must enter. Leave empty for no login."
+        "description": "Built-in broker: the login the Nuki lock (and Home Assistant, if used) must enter. Leave empty for no login.",
+        "condition": {
+          "functionBody": "return model.connection !== 'bridge';"
+        }
       },
       "password": {
         "title": "MQTT password",
-        "type": "string"
+        "type": "string",
+        "condition": {
+          "functionBody": "return model.connection !== 'bridge';"
+        }
       },
       "deviceId": {
         "title": "Nuki ID (optional)",
@@ -104,7 +186,10 @@
       "topicPrefix": {
         "title": "Topic prefix",
         "type": "string",
-        "default": "nuki"
+        "default": "nuki",
+        "condition": {
+          "functionBody": "return model.connection !== 'bridge';"
+        }
       },
       "resetMs": {
         "title": "Switch on-time (ms)",
@@ -538,6 +623,16 @@
     },
     {
       "type": "fieldset",
+      "title": "Connection: MQTT or Nuki Bridge",
+      "items": [
+        "connection",
+        "bridge.host",
+        "bridge.port",
+        "bridge.token"
+      ]
+    },
+    {
+      "type": "fieldset",
       "title": "2 · Nuki Web (child lock & keypad codes)",
       "condition": {
         "functionBody": "return ['full','lock'].includes(model.preset || 'full') || (model.preset === 'custom' && ((model.childLock && model.childLock.enabled) || (model.doorLock && model.doorLock.enabled)));"
@@ -617,6 +712,11 @@
         "username",
         "password",
         "topicPrefix",
+        "bridge.plainToken",
+        "bridge.callbackPort",
+        "bridge.callbackHost",
+        "bridge.pollSeconds",
+        "bridge.doorSensor",
         "resetMs",
         "logEvents",
         "doorLock.lockAfterCloseSeconds",

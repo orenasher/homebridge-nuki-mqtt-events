@@ -9,12 +9,14 @@ Every version in English and in Hebrew. The settings page of the plugin shows th
 - ⚡ **Instant updates**: the Bridge pushes every change to the plugin right away (callback), and the plugin also checks it every 30 seconds as a backup. The token is sent hashed, never in plain text.
 - ✅ **Nothing changes for MQTT locks** (Smart Lock 3.0 Pro, 4th gen, 5th gen, Ultra, Go): MQTT stays the default, and the new code only runs when Nuki Bridge is chosen.
 - ℹ️ With the Bridge, fingerprint / code switches and the keypad button are not available, because the Bridge does not report who opened. The history and "who opened" from Nuki Web still work.
+- 🏠 **New lock type: HomeKit — for homes without a Matter hub.** The Matter lock needs a HomePod, HomePod mini or Apple TV 4K. If the home has only an older Apple TV, choose **HomeKit** under **On the lock** in the settings: the lock appears straight away on the Homebridge bridge (no extra pairing), with lock / unlock, battery, notifications, a separate **Open** button to unlatch, and auto-lock chosen in the settings (off, as soon as the door closes, or after 30 s – 10 min). Codes from Home on the keypad need Matter. **Matter stays the default** and works as before.
 
 ### עברית
 - 🌉 **תמיכה במנעולי נוקי ישנים, דרך ה‑Nuki Bridge.** ל‑Smart Lock 1.0, 2.0 ו‑3.0 (ולכל נוקי שמחובר ל‑Bridge) אין MQTT, ולכן עד עכשיו הם לא עבדו עם הפלאגין. בשלב 2 בהגדרות בוחרים **Nuki Bridge**, לוחצים **חיפוש**, מדביקים את ה‑Token של ה‑Bridge ולוחצים **בדיקה**. המנעול מופיע באפליקציית הבית כמנעול Matter, עם נעילה / ביטול נעילה / פתיחת דלת, נעילה אחרי סגירה, התראות, סוללה, סוללת הקודן, חיישן הדלת של נוקי והתראות הדלת.
 - ⚡ **עדכון מיידי**: ה‑Bridge שולח לפלאגין כל שינוי מיד (callback), ובנוסף הפלאגין בודק אותו כל 30 שניות לגיבוי. ה‑Token נשלח מוצפן, אף פעם לא כטקסט גלוי.
 - ✅ **במנעולי MQTT לא השתנה כלום** (Smart Lock 3.0 Pro, דור 4, דור 5, Ultra, Go): MQTT נשאר ברירת המחדל, והקוד החדש רץ רק כשבוחרים Nuki Bridge.
 - ℹ️ עם ה‑Bridge אין מתגי טביעת אצבע / קוד ואין את כפתור הקודן, כי ה‑Bridge לא מדווח מי פתח. ההיסטוריה ו"מי פתח" מ‑Nuki Web ממשיכים לעבוד.
+- 🏠 **סוג מנעול חדש: HomeKit — לבתים בלי רכזת Matter.** מנעול ה‑Matter צריך HomePod, ‏HomePod mini או Apple TV 4K. אם בבית יש רק Apple TV ישן, בוחרים **HomeKit** בהגדרות, תחת **במנעול**: המנעול מופיע מיד על הגשר של Homebridge (בלי צימוד נוסף), עם נעילה / ביטול נעילה, סוללה, התראות, כפתור **פתיחה** נפרד לפתיחת הדלת, ונעילה אוטומטית שנבחרת בהגדרות (כבוי, מיד כשהדלת נסגרת, או אחרי 30 שניות עד 10 דקות). קודים מ‑Home לקודן דורשים Matter. **Matter נשאר ברירת המחדל** ועובד כמו קודם.
 
 ## 1.20.3
 

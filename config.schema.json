@@ -361,6 +361,26 @@
             "default": false,
             "description": "Runs a standalone Matter lock (own pairing code) that reports the door position. Lock/unlock commands go to the Nuki over MQTT — enable lock actions in the Nuki app's MQTT settings."
           },
+          "type": {
+            "title": "Lock type in Apple Home",
+            "type": "string",
+            "default": "matter",
+            "oneOf": [
+              {
+                "title": "Matter (recommended) — needs a Matter home hub: HomePod, HomePod mini or Apple TV 4K",
+                "enum": [
+                  "matter"
+                ]
+              },
+              {
+                "title": "HomeKit — any home hub, shows up on the Homebridge bridge (no unlatch in the lock, no codes from Home)",
+                "enum": [
+                  "homekit"
+                ]
+              }
+            ],
+            "description": "Matter gives the full lock (unlatch, keypad codes, lock after closing). HomeKit works without a Matter hub: the lock appears on the Homebridge bridge with a separate \"Open\" button."
+          },
           "name": {
             "title": "Lock name in Apple Home",
             "type": "string",
@@ -679,6 +699,7 @@
       },
       "items": [
         "doorLock.enabled",
+        "doorLock.type",
         "doorLock.accessCodes",
         "childLock.enabled",
         "childLock.style",

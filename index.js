@@ -84,6 +84,9 @@ class NukiMqttEvents {
     this.nukiState = null;
     this.stateWaiters = new Set();
     this.lockCfg = this.config.doorLock && this.config.doorLock.enabled ? this.config.doorLock : null;
+    // lock type in Home: 'matter' (default — needs a Matter home hub: HomePod / HomePod mini / Apple TV 4K)
+    // or 'homekit' (a classic HomeKit lock on the Homebridge bridge — works with any home hub, no extra pairing)
+    this.lockType = this.lockCfg && this.lockCfg.type === 'homekit' ? 'homekit' : 'matter';
     this.keypadCfg = this.config.keypad && this.config.keypad.enabled ? this.config.keypad : null;
     this.keypadLow = false;
     this.childCfg = this.config.childLock && this.config.childLock.enabled && this.config.childLock.token ? this.config.childLock : null;
@@ -96,9 +99,9 @@ class NukiMqttEvents {
       this.setup();
       if (this.mode === 'bridge') this.startBridge();
       else if (this.mode === 'embedded') this.startBroker(); else this.connect();
-      if (this.lockCfg) this.startLock();
+      if (this.lockCfg && this.lockType === 'matter') this.startLock();
       if (this.childCfg) this.startChildLock();
-      if (this.lockCfg && this.lockCfg.accessCodes !== false) this.loadCodes();
+      if (this.lockCfg && this.lockType === 'matter' && this.lockCfg.accessCodes !== false) this.loadCodes();
       if (this.config.personSensors) {
         setTimeout(() => this.refreshPeople(), 5000); // after every restart
         this.peopleTimer = setInterval(() => this.refreshPeople(), 10 * 60 * 1000);
@@ -161,10 +164,13 @@ class NukiMqttEvents {
     }
 
     if (this.lockCfg) keep.add(this.setupDoorSwitch());
+    if (this.lockCfg && this.lockType === 'homekit') {
+      try { keep.add(this.setupHomeKitLock()); } catch (e) { this.log.error(`HomeKit lock setup failed: ${e.stack || e.message}`); }
+    }
     if (this.keypadCfg) keep.add(this.setupKeypad());
     if (this.lockCfg) for (const id of this.setupAlerts()) keep.add(id);
     if (this.config.personSensors) for (const id of this.setupPersonSensors(this.loadPeople())) keep.add(id);
-    if (this.childCfg && this.childCfg.style !== 'matter') {
+    if (this.childCfg && this.childCfg.style !== 'matter' && !(this.lockCfg && this.lockType === 'homekit')) {
       try { keep.add(this.setupChildLock()); } catch (e) { this.log.error(`Child lock setup failed: ${e.stack || e.message}`); }
     }
 
@@ -724,7 +730,7 @@ class NukiMqttEvents {
       .setCharacteristic(Characteristic.Model, 'Child Lock (button disabled)')
       .setCharacteristic(Characteristic.SerialNumber, `${this.deviceKey}-child-lock`);
     this.childOn = acc.context.childOn === true;
-    if (this.childCfg.style === 'lock') return this.setupHapLock(acc, id);
+    if (this.childCfg.style === 'lock') return this.setupHapLock(acc, id, { name: this.childCfg.lockName || 'Nuki', model: 'Smart Lock (MQTT)' });
     const svc = acc.getService(Service.Switch) || acc.addService(Service.Switch, name);
     svc.getCharacteristic(Characteristic.On)
       .onGet(() => this.childOn)
@@ -773,11 +779,43 @@ class NukiMqttEvents {
     }
   }
 
+  // Lock type "HomeKit": the door lock as a classic HomeKit lock on the Homebridge bridge (no Matter hub needed)
+  setupHomeKitLock() {
+    const { Service, Characteristic, uuid } = this.api.hap;
+    const name = this.lockCfg.name || 'Front Door';
+    const id = uuid.generate(`${PLATFORM}:${this.deviceKey}:homekit-door-lock`);
+    let acc = this.cached.get(id);
+    if (!acc) {
+      acc = new this.api.platformAccessory(name, id, this.api.hap.Categories.DOOR_LOCK);
+      this.api.registerPlatformAccessories(PLUGIN, PLATFORM, [acc]);
+    }
+    acc.getService(Service.AccessoryInformation)
+      .setCharacteristic(Characteristic.Manufacturer, 'Nuki')
+      .setCharacteristic(Characteristic.SerialNumber, `${this.deviceKey}-homekit-lock`);
+    this.childOn = acc.context.childOn === true;
+    this.setupHapLock(acc, id, { name, model: `Smart Lock (${this.mode === 'bridge' ? 'Nuki Bridge' : 'MQTT'})` });
+    // "Unlatch" (open the door) as a button next to the lock — HomeKit locks have no unlatch of their own
+    const unlatch = acc.getServiceById(Service.Switch, 'unlatch');
+    if (this.lockCfg.unlatch !== false) {
+      const sw = unlatch || acc.addService(Service.Switch, `${name} Open`, 'unlatch');
+      let on = false;
+      sw.getCharacteristic(Characteristic.On)
+        .onGet(() => on)
+        .onSet((v) => {
+          if (!v) { on = false; return; }
+          on = true;
+          this.actuate('unlatch', 'Home (Open button)').catch((e) => this.log.warn(`Open door: ${e.message}`));
+          setTimeout(() => { on = false; sw.updateCharacteristic(Characteristic.On, false); }, 1500);
+        });
+    } else if (unlatch) acc.removeService(unlatch);
+    return id;
+  }
+
   // HomeKit lock with the child lock inside it (LockPhysicalControls), plus battery and jammed state.
-  setupHapLock(acc, id) {
+  setupHapLock(acc, id, o = {}) {
     const { Service, Characteristic } = this.api.hap;
-    const name = this.childCfg.lockName || 'Nuki';
-    acc.getService(Service.AccessoryInformation).setCharacteristic(Characteristic.Model, 'Smart Lock (MQTT)');
+    const name = o.name || 'Nuki';
+    acc.getService(Service.AccessoryInformation).setCharacteristic(Characteristic.Model, o.model || 'Smart Lock (MQTT)');
     const lock = acc.getService(Service.LockMechanism) || acc.addService(Service.LockMechanism, name);
     lock.getCharacteristic(Characteristic.LockCurrentState).onGet(() => this.hapCurrent());
     lock.getCharacteristic(Characteristic.LockTargetState)
@@ -810,19 +848,26 @@ class NukiMqttEvents {
         this.log.info(`HomeKit lock: Home set auto-lock to ${this.hapAutoLock ? `${this.hapAutoLock} s` : 'off'}`);
         this.setHomeAutoLock(this.hapAutoLock, 'Home (HomeKit)');
       });
-    addChar(mgmt, Characteristic.LockPhysicalControls)
-      .onGet(() => (this.childOn ? 1 : 0))
-      .onSet((v) => this.applyChild(Number(v) === 1));
     this.hapMgmt = mgmt;
-    // Child lock as a secondary lock service ("Child Lock" section with Locked / Unlocked in the accessory)
-    const childName = this.childCfg.name || 'Child Lock';
-    const child = acc.getServiceById(Service.LockMechanism, 'child') || acc.addService(Service.LockMechanism, childName, 'child');
-    child.getCharacteristic(Characteristic.LockCurrentState).onGet(() => (this.childOn ? 1 : 0));
-    child.getCharacteristic(Characteristic.LockTargetState)
-      .onGet(() => (this.childOn ? 1 : 0))
-      .onSet((v) => this.applyChild(Number(v) === 1));
+    const oldChild = acc.getServiceById(Service.LockMechanism, 'child');
+    if (this.childCfg) {
+      addChar(mgmt, Characteristic.LockPhysicalControls)
+        .onGet(() => (this.childOn ? 1 : 0))
+        .onSet((v) => this.applyChild(Number(v) === 1));
+      // Child lock as a secondary lock service ("Child Lock" section with Locked / Unlocked in the accessory)
+      const childName = this.childCfg.name || 'Child Lock';
+      const child = oldChild || acc.addService(Service.LockMechanism, childName, 'child');
+      child.getCharacteristic(Characteristic.LockCurrentState).onGet(() => (this.childOn ? 1 : 0));
+      child.getCharacteristic(Characteristic.LockTargetState)
+        .onGet(() => (this.childOn ? 1 : 0))
+        .onSet((v) => this.applyChild(Number(v) === 1));
+      this.hapChild = child;
+    } else {
+      // no Nuki Web token: no child lock (it is done through Nuki Web)
+      if (oldChild) acc.removeService(oldChild);
+      if (mgmt.testCharacteristic(Characteristic.LockPhysicalControls)) mgmt.removeCharacteristic(mgmt.getCharacteristic(Characteristic.LockPhysicalControls));
+    }
     lock.setPrimaryService(true);
-    this.hapChild = child;
     const bat = acc.getService(Service.Battery) || acc.addService(Service.Battery, `${name} Battery`);
     bat.getCharacteristic(Characteristic.BatteryLevel).onGet(() => this.battery.percent ?? 100);
     bat.getCharacteristic(Characteristic.StatusLowBattery).onGet(() => (this.battery.critical || (this.battery.percent ?? 100) <= 20 ? 1 : 0));
@@ -938,6 +983,7 @@ class NukiMqttEvents {
           at: new Date().toISOString(), version: require('./package.json').version,
           nukiId: this.nukiId || null, lastSeen: this.lastSeen || null, nukiState: this.nukiState,
           battery: this.battery, doorOpen: this.doorOpen, matter: pairing, codes, childOn: this.childOn,
+          lockType: this.lockCfg ? this.lockType : null,
           people: this.config.personSensors ? this.loadPeople() : [],
           history: this.history || null,
         };

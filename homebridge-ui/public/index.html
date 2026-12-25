@@ -329,6 +329,16 @@
         'f.child': 'נעילת ילדים', 'f.child.d': 'מנטרלת את הכפתור הפיזי במנעול. צריך טוקן Nuki Web.',
         'f.led': 'מתג לד המנעול', 'f.led.d': 'מתג באפליקציית הבית שמכבה ומדליק את נורת הלד במנעול. צריך טוקן Nuki Web.', 'names.led': 'שם מתג הלד',
         'f.relock': 'נעילה אוטומטית — נקבעת באפליקציית הבית (בכרטיס המנעול). כיבוי שם = כבוי.',
+        'lt.title': 'איך המנעול נכנס לאפליקציית הבית',
+        'lt.matter': 'Matter (מומלץ)',
+        'lt.matter.d': 'מנעול מלא: פתיחת דלת, קודים לקודן, נעילה אחרי סגירה. צריך רכזת Matter: HomePod, HomePod mini או Apple TV 4K. צימוד נפרד עם קוד.',
+        'lt.homekit': 'HomeKit',
+        'lt.homekit.d': 'לכל רכזת (גם Apple TV ישן). מופיע מיד דרך הגשר של Homebridge, בלי צימוד. כפתור "פתיחה" נפרד, בלי קודים מ‑Home.',
+        'lt.note': 'אחרי החלפה: מפעילים מחדש את Homebridge. המנעול מהסוג הקודם יוסר מאפליקציית הבית (אוטומציות שלו יימחקו).',
+        'al.title': 'נעילה אוטומטית',
+        'al.off': 'כבוי', 'al.close': 'מיד כשהדלת נסגרת', 'al.s': '{n} שניות', 'al.m': '{n} דקות', 'al.m1': 'דקה',
+        'al.help': 'נועל אחרי פתיחה, ואם יש חיישן דלת — רק אחרי שהדלת נסגרת.',
+        'status.onBridge': 'על הגשר של Homebridge',
         'alerts.title': 'התראות',
         'new.title': 'מה חדש',
         'new.older': 'גרסאות קודמות',
@@ -470,6 +480,16 @@
         'f.child': 'Child lock', 'f.child.d': 'Turns off the physical button on the lock. Needs the Nuki Web token.',
         'f.led': 'Lock LED switch', 'f.led.d': 'A switch in the Home app that turns the LED light on the lock off and on. Needs the Nuki Web token.', 'names.led': 'LED switch name',
         'f.relock': 'Auto-lock — set in the Home app (on the lock). Off there means off.',
+        'lt.title': 'How the lock shows up in Apple Home',
+        'lt.matter': 'Matter (recommended)',
+        'lt.matter.d': 'The full lock: unlatch, codes on the keypad, lock after closing. Needs a Matter home hub: HomePod, HomePod mini or Apple TV 4K. Paired on its own with a code.',
+        'lt.homekit': 'HomeKit',
+        'lt.homekit.d': 'For any home hub (old Apple TV too). Shows up right away through the Homebridge bridge, no pairing. A separate "Open" button, no codes from Home.',
+        'lt.note': 'After switching, restart Homebridge. The lock of the other type is removed from the Home app (its automations go with it).',
+        'al.title': 'Auto-lock',
+        'al.off': 'Off', 'al.close': 'As soon as the door closes', 'al.s': '{n} seconds', 'al.m': '{n} minutes', 'al.m1': '1 minute',
+        'al.help': 'Locks after an unlock — and with a door sensor, only once the door has closed.',
+        'status.onBridge': 'On the Homebridge bridge',
         'alerts.title': 'Alerts',
         'new.title': "What's new",
         'new.older': 'Earlier versions',
@@ -547,6 +567,7 @@
     const preset = () => cfg.preset || (hasOldSetup() ? 'custom' : 'full');
     const hasOldSetup = () => !!(cfg.doorLock || cfg.childLock || cfg.keypad || (cfg.switches && cfg.switches.length));
     const lockOn = () => ['full', 'lock'].includes(preset()) || (preset() === 'custom' && cfg.doorLock && cfg.doorLock.enabled);
+    const homekitOn = () => !!(cfg.doorLock && cfg.doorLock.type === 'homekit');
     const switchesOn = () => preset() !== 'lock';
     const obj = (k) => (cfg[k] = cfg[k] || {});
 
@@ -577,13 +598,13 @@
       const m = s.matter;
       const items = [
         [t('status.nuki'), s.nukiId ? `<span class="nk-badge ok">${esc(t('status.nukiOk'))}</span> <span class="nk-ltr">${esc(s.nukiId)}</span>` : `<span class="nk-badge wait">${esc(t('status.nukiNo'))}</span>`],
-        [t('status.lock'), !lockOn() ? `<span class="nk-badge">${esc(t('status.off'))}</span>` : m && m.commissioned ? `<span class="nk-badge ok">${esc(t('status.paired'))}</span>` : `<span class="nk-badge wait">${esc(t('status.notPaired'))}</span>`],
+        [t('status.lock'), !lockOn() ? `<span class="nk-badge">${esc(t('status.off'))}</span>` : homekitOn() ? `<span class="nk-badge ok">${esc(t('status.onBridge'))}</span>` : m && m.commissioned ? `<span class="nk-badge ok">${esc(t('status.paired'))}</span>` : `<span class="nk-badge wait">${esc(t('status.notPaired'))}</span>`],
       ];
       if (s.battery && s.battery.percent != null) items.push([t('status.battery'), `${s.battery.percent}%${s.battery.charging ? ' ⚡' : ''}`]);
       if (s.codes && s.codes.length) items.push([t('status.codes'), String(s.codes.filter((c) => c.onKeypad).length)]);
       box.innerHTML = items.map(([k, v]) => `<div><small>${esc(k)}</small>${v}</div>`).join('');
       void fresh;
-      const showPair = lockOn() && m && !m.commissioned && m.manual;
+      const showPair = lockOn() && !homekitOn() && m && !m.commissioned && m.manual;
       $('nk-pair').style.display = showPair ? 'block' : 'none';
       if (showPair) $('nk-pair-code').textContent = String(m.manual).replace(/^(\d{4})(\d{3})(\d{4})$/, '$1-$2-$3');
     }
@@ -678,15 +699,65 @@
       const box = $('nk-features');
       box.innerHTML = '';
       const d = cfg.doorLock || {};
+      const lt = document.createElement('div');
+      lt.className = 'nk-field';
+      lt.innerHTML = `<label>${esc(t('lt.title'))}</label>`;
+      const ltBox = document.createElement('div');
+      ltBox.className = 'nk-presets';
+      ltBox.setAttribute('role', 'radiogroup');
+      for (const k of ['matter', 'homekit']) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'nk-preset';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String((k === 'homekit') === homekitOn()));
+        b.innerHTML = `<span class="nk-ico">${k === 'homekit' ? '🏠' : '🔐'}</span><b>${esc(t('lt.' + k))}</b><span>${esc(t('lt.' + k + '.d'))}</span>`;
+        b.addEventListener('click', async () => {
+          if (k === 'homekit') obj('doorLock').type = 'homekit'; else if (cfg.doorLock) delete cfg.doorLock.type;
+          await save();
+          renderAll();
+        });
+        ltBox.appendChild(b);
+      }
+      lt.appendChild(ltBox);
+      const ltNote = document.createElement('p');
+      ltNote.className = 'nk-hint';
+      ltNote.textContent = t('lt.note');
+      lt.appendChild(ltNote);
+      box.appendChild(lt);
+      if (homekitOn()) {
+        const al = document.createElement('div');
+        al.className = 'nk-field';
+        al.innerHTML = `<label for="nk-f-al">${esc(t('al.title'))}</label>`;
+        const sel = document.createElement('select');
+        sel.className = 'form-control';
+        sel.id = 'nk-f-al';
+        const cur = d.lockAfterCloseSeconds === undefined || d.lockAfterCloseSeconds === null || d.lockAfterCloseSeconds === '' ? '' : String(d.lockAfterCloseSeconds);
+        for (const [v, label] of [['', t('al.off')], ['0', t('al.close')], ['30', t('al.s', { n: 30 })], ['60', t('al.m1')], ['120', t('al.m', { n: 2 })], ['300', t('al.m', { n: 5 })], ['600', t('al.m', { n: 10 })]]) {
+          const o = document.createElement('option');
+          o.value = v; o.textContent = label; o.selected = v === cur;
+          sel.appendChild(o);
+        }
+        sel.addEventListener('change', async () => {
+          if (sel.value === '') delete obj('doorLock').lockAfterCloseSeconds; else obj('doorLock').lockAfterCloseSeconds = Number(sel.value);
+          await save();
+        });
+        al.appendChild(sel);
+        const h = document.createElement('p');
+        h.className = 'nk-hint';
+        h.textContent = t('al.help');
+        al.appendChild(h);
+        box.appendChild(al);
+      }
       box.appendChild(toggle('nk-f-unlatch', d.unlatch !== false, 'f.unlatch', 'f.unlatch.d', async (v) => { obj('doorLock').unlatch = v; await save(); }));
       box.appendChild(toggle('nk-f-door', d.showDoorState !== false, 'f.door', 'f.door.d', async (v) => { obj('doorLock').showDoorState = v; await save(); }));
-      box.appendChild(toggle('nk-f-codes', d.accessCodes !== false, 'f.codes', 'f.codes.d', async (v) => { obj('doorLock').accessCodes = v; await save(); }));
+      if (!homekitOn()) box.appendChild(toggle('nk-f-codes', d.accessCodes !== false, 'f.codes', 'f.codes.d', async (v) => { obj('doorLock').accessCodes = v; await save(); }));
       if (preset() === 'custom') box.appendChild(toggle('nk-f-child', cfg.childLock && cfg.childLock.enabled, 'f.child', 'f.child.d', async (v) => { obj('childLock').enabled = v; cfg.childLock.style = cfg.childLock.style || 'matter'; await save(); }));
       box.appendChild(toggle('nk-f-led', cfg.ledSwitch && cfg.ledSwitch.enabled, 'f.led', 'f.led.d', async (v) => { obj('ledSwitch').enabled = v; await save(); renderNames(); }));
       const p = document.createElement('p');
       p.className = 'nk-hint';
       p.textContent = '⏱️ ' + t('f.relock');
-      box.appendChild(p);
+      if (!homekitOn()) box.appendChild(p);
     }
 
     function renderAlerts() {

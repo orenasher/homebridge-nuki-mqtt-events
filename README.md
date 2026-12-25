@@ -124,7 +124,11 @@ Needed only for the child lock, the LED switch and Home codes on the keypad.
 3. Paste the token in the settings page and press **Test**.
 
 ## 5. Add the lock to the Home app
-Save the settings and restart Homebridge. The settings page (and the log) show a **pairing code**.
+**Lock type** (settings page → **On the lock**):
+- **Matter (recommended, default)** — the full lock: unlatch, codes on the keypad, lock after closing. Needs a Matter home hub: **HomePod, HomePod mini or Apple TV 4K**. Paired on its own with a code (below).
+- **HomeKit** — for homes with an older Apple TV or no Matter hub. The lock appears **right away on the Homebridge bridge**, no pairing. It has a separate **Open** button to unlatch, and the auto-lock time is chosen in the settings page. No codes from Home on the keypad.
+
+With **Matter**: save the settings and restart Homebridge. The settings page (and the log) show a **pairing code**.
 Home app → **+** → **Add Accessory** → **More options** → enter the code.
 
 In the lock's page in Home you then have: battery, **Child Lock**, **Manage Access** and **Auto-Lock** (choose the time, e.g. 30 seconds; turning it off there turns it off).

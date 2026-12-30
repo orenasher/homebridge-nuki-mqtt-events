@@ -165,7 +165,7 @@
       "username": {
         "title": "MQTT username",
         "type": "string",
-        "description": "Built-in broker: the login the Nuki lock (and Home Assistant, if used) must enter. Leave empty for no login.",
+        "description": "Built-in broker: the login the Nuki lock (and Home Assistant, if used) must enter. Without a username and password, lock commands from other devices are blocked.",
         "condition": {
           "functionBody": "return model.connection !== 'bridge';"
         }

@@ -2,6 +2,18 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.21.2
+
+### English
+- 🔐 **Security update for the built-in MQTT broker** – without a user name and password, lock and unlock commands from other devices on your network are now blocked. Lock and unlock from Apple Home work as before.
+- 🔑 **Create a login with one press** – in step 2 of the settings. New installations get a user name and password by themselves. Existing locks stay connected and nothing is changed for you, but we recommend adding a login: it also stops false events, such as a fake fingerprint.
+- ℹ️ **Do you lock or unlock through this broker from Home Assistant without a login?** Create a login, and enter it in Home Assistant and in the Nuki app.
+
+### עברית
+- 🔐 **עדכון אבטחה לברוקר ה‑MQTT המובנה** – בלי שם משתמש וסיסמה, פקודות נעילה ופתיחה ממכשירים אחרים ברשת נחסמות עכשיו. נעילה ופתיחה מאפליקציית הבית עובדות כמו קודם.
+- 🔑 **יצירת שם משתמש וסיסמה בלחיצה אחת** – בשלב 2 בהגדרות. בהתקנה חדשה הם נוצרים לבד. מנעולים קיימים נשארים מחוברים ושום דבר לא משתנה לבד, אבל מומלץ להוסיף סיסמה: היא חוסמת גם אירועים מזויפים, כמו טביעת אצבע מזויפת.
+- ℹ️ **נועלים או פותחים דרך הברוקר הזה מ‑Home Assistant בלי סיסמה?** יוצרים שם משתמש וסיסמה, ומזינים אותם ב‑Home Assistant ובאפליקציית נוקי.
+
 ## 1.21.1
 
 ### English

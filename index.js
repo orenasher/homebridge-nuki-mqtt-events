@@ -1,5 +1,5 @@
 'use strict';
-const { MiniBroker, topicMatches } = require('./broker');
+const { MiniBroker, topicMatches, COMMAND } = require('./broker');
 
 const PLUGIN = 'homebridge-nuki-mqtt-events';
 const PLATFORM = 'NukiMqttEvents';
@@ -1472,7 +1472,7 @@ class NukiMqttEvents {
     const store = require('path').join(this.api.user.storagePath(), 'nuki-mqtt-events-retained.json');
     try {
       const saved = JSON.parse(fs.readFileSync(store, 'utf8'));
-      for (const [t, b64] of Object.entries(saved)) this.broker.retained.set(t, Buffer.from(b64, 'base64'));
+      for (const [t, b64] of Object.entries(saved)) if (this.broker.hasLogin() || !COMMAND.test(t)) this.broker.retained.set(t, Buffer.from(b64, 'base64')); // no stored lock commands without a login
     } catch (e) { /* first run */ }
     // Last known lock state from before the restart
     for (const [t, b] of this.broker.retained) {
@@ -1505,6 +1505,9 @@ class NukiMqttEvents {
     try {
       await this.broker.listen(port, '0.0.0.0');
       this.log.info(`Built-in MQTT broker listening on port ${port}${c.username ? ' (login required)' : ' (no login)'} — waiting for ${filter}`);
+      if (!this.broker.hasLogin()) {
+        this.log.warn('The built-in MQTT broker has no full login (username and password). Lock commands from other devices are blocked, but a device on your network could still send false lock events (such as a fingerprint). Open the plugin settings, step 2, and press "Create a login".');
+      }
     } catch (e) {
       this.log.error(`Could not start the built-in MQTT broker on port ${port}: ${e.message}. Is another MQTT broker already using this port?`);
     }

@@ -37,10 +37,14 @@ function topicMatches(filter, topic) {
   return f.length === t.length;
 }
 
+// Topics that make a Nuki move. Only the plugin itself may send them, unless the broker asks for a login.
+const COMMAND = /\/(lockAction|lock|unlock)$/i;
+
 class Client {
   constructor(broker, socket) {
     this.broker = broker;
     this.socket = socket;
+    this.address = socket.remoteAddress; // gone from the socket once it is closed
     this.buf = Buffer.alloc(0);
     this.subs = new Set();
     this.id = null;
@@ -134,6 +138,7 @@ class Client {
           if (this.inflight2.has(mid)) return; // duplicate
           this.inflight2.add(mid);
         }
+        if (this.refused(topic)) return;
         this.broker.publish(topic, payload, retain, this);
         return;
       }
@@ -172,12 +177,23 @@ class Client {
     }
   }
 
+  // A lock command from the network on a broker without a login: drop it, and say so once per device
+  refused(topic) {
+    if (this.broker.hasLogin() || !COMMAND.test(topic)) return false;
+    const from = String(this.socket.remoteAddress || this.address || 'unknown');
+    if (!this.broker.refusedFrom.has(from) && this.broker.refusedFrom.size < 100) {
+      this.broker.refusedFrom.add(from);
+      this.broker.emit('warn', `refused a lock command from ${from}: the broker has no login. Set an MQTT username and password in the plugin settings to allow commands from other devices`);
+    }
+    return true;
+  }
+
   onClose() {
     clearTimeout(this.timer);
     if (!this.connected) return;
     this.connected = false;
     if (this.broker.clients.get(this.id) === this) this.broker.clients.delete(this.id);
-    if (this.will) this.broker.publish(this.will.topic, this.will.payload, this.will.retain, null);
+    if (this.will && !this.refused(this.will.topic)) this.broker.publish(this.will.topic, this.will.payload, this.will.retain, null);
     this.broker.emit('clientDisconnected', this);
   }
 }
@@ -189,8 +205,11 @@ class MiniBroker extends EventEmitter {
     this.password = password || '';
     this.clients = new Map();
     this.retained = new Map();
+    this.refusedFrom = new Set();
     this.server = net.createServer((s) => new Client(this, s));
   }
+
+  hasLogin() { return !!(this.username && this.password); }
 
   authenticate(user, pass) {
     if (!this.username) return true;
@@ -225,4 +244,4 @@ class MiniBroker extends EventEmitter {
   }
 }
 
-module.exports = { MiniBroker, topicMatches };
+module.exports = { MiniBroker, topicMatches, COMMAND };

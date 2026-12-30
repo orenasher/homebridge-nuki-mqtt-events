@@ -126,8 +126,14 @@
       <li data-t="mqtt.s2"></li>
       <li><span data-t="mqtt.s3"></span> <b class="nk-ltr" id="nk-ip"></b></li>
       <li><span data-t="mqtt.s4"></span> <b class="nk-ltr" id="nk-port">1883</b></li>
+      <li id="nk-login-row"><span data-t="mqtt.user"></span> <b class="nk-ltr" id="nk-user"></b> · <span data-t="mqtt.pass"></span> <b class="nk-ltr" id="nk-pass"></b></li>
       <li data-t="mqtt.s5"></li>
     </ol>
+    <div id="nk-nologin" style="display: none">
+      <p>⚠️ <span data-t="mqtt.noLogin"></span></p>
+      <button type="button" class="btn btn-primary m-0" id="nk-make-login" data-t="mqtt.make"></button>
+    </div>
+    <p id="nk-login-order" style="display: none" data-t="mqtt.order"></p>
     <div id="nk-bridge" style="display: none">
       <ol class="nk-steps">
         <li data-t="br.s1"></li>
@@ -272,7 +278,12 @@
         'mqtt.s2': 'הגדרות ← Features & Configuration ← MQTT ← מפעילים.',
         'mqtt.s3': 'Host (כתובת):',
         'mqtt.s4': 'Port:',
-        'mqtt.s5': 'שם משתמש וסיסמה משאירים ריקים, ומפעילים את "Allow lock actions". שומרים.',
+        'mqtt.user': 'שם משתמש:',
+        'mqtt.pass': 'סיסמה:',
+        'mqtt.s5': 'מפעילים את "Allow lock actions" ושומרים.',
+        'mqtt.noLogin': 'אין שם משתמש וסיסמה. פקודות נעילה ופתיחה ממכשירים אחרים חסומות, אבל מכשיר ברשת הביתית עדיין יכול לשלוח אירועים מזויפים, כמו טביעת אצבע. מומלץ ליצור פרטי התחברות.',
+        'mqtt.make': 'יצירת שם משתמש וסיסמה',
+        'mqtt.order': 'קודם לוחצים "שמירה" (Save) ומפעילים מחדש את Homebridge, ואז מזינים את הפרטים באפליקציית נוקי. עד אז המנעול לא יהיה מחובר לפלאגין. אם גם Home Assistant מתחבר לפלאגין, מזינים את הפרטים גם שם.',
         'conn.help': 'איך הנוקי שלכם מתחבר?',
         'conn.mqtt': 'MQTT (מומלץ)',
         'conn.mqtt.d': 'נוקי עם Wi‑Fi או Thread: Smart Lock 3.0 Pro, דור 4, דור 5, Ultra, Go',
@@ -423,7 +434,12 @@
         'mqtt.s2': 'Settings → Features & Configuration → MQTT → turn it on.',
         'mqtt.s3': 'Host:',
         'mqtt.s4': 'Port:',
-        'mqtt.s5': 'Leave user and password empty, and turn on "Allow lock actions". Save.',
+        'mqtt.user': 'User name:',
+        'mqtt.pass': 'Password:',
+        'mqtt.s5': 'Turn on "Allow lock actions" and save.',
+        'mqtt.noLogin': 'There is no user name and password. Lock and unlock commands from other devices are blocked, but a device on your home network can still send false events, such as a fingerprint. We recommend creating a login.',
+        'mqtt.make': 'Create a login',
+        'mqtt.order': 'First press "Save" and restart Homebridge, then enter these details in the Nuki app. Until then the lock is not connected to the plugin. If Home Assistant also connects to the plugin, enter them there too.',
         'conn.help': 'How does your Nuki connect?',
         'conn.mqtt': 'MQTT (recommended)',
         'conn.mqtt.d': 'Nuki with Wi‑Fi or Thread: Smart Lock 3.0 Pro, 4th gen, 5th gen, Ultra, Go',
@@ -955,7 +971,32 @@
 
     const bridgeOn = () => cfg.connection === 'bridge';
 
+    const builtIn = () => !bridgeOn() && (cfg.brokerMode || (cfg.host ? 'external' : 'embedded')) === 'embedded';
+    const hasLogin = () => !!(cfg.username && cfg.password);
+    let madeLogin = false;
+
+    // Easy to type on a phone: no 0/O, 1/l/I
+    function makeLogin() {
+      const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      let pass = '';
+      while (pass.length < 14) {
+        for (const n of crypto.getRandomValues(new Uint8Array(32))) if (n < 216 && pass.length < 14) pass += abc[n % abc.length];
+      }
+      cfg.username = cfg.username || 'nuki';
+      cfg.password = pass;
+      madeLogin = true;
+    }
+
+    function renderLogin() {
+      $('nk-login-row').style.display = hasLogin() ? '' : 'none';
+      $('nk-user').textContent = cfg.username || '';
+      $('nk-pass').textContent = cfg.password || '';
+      $('nk-nologin').style.display = builtIn() && !hasLogin() ? '' : 'none';
+      $('nk-login-order').style.display = builtIn() && madeLogin && hasLogin() ? '' : 'none';
+    }
+
     function renderConn() {
+      renderLogin();
       const box = $('nk-conn');
       box.innerHTML = '';
       for (const c of ['mqtt', 'bridge']) {
@@ -1049,9 +1090,12 @@
     async function init() {
       const list = await homebridge.getPluginConfig();
       cfg = list && list[0] ? list[0] : { platform: 'NukiMqttEvents', name: 'Nuki MQTT Events' };
+      const isNew = !Object.keys(cfg).some((k) => !['platform', 'name', '_bridge', 'uiLanguage'].includes(k));
       if (!list || !list[0]) await homebridge.updatePluginConfig([cfg]);
       lang = cfg.uiLanguage || ((navigator.language || '').toLowerCase().startsWith('he') ? 'he' : 'en');
       try { const r = await homebridge.request('/status'); status = r.status; ips = r.ips || []; } catch (e) { status = null; }
+      // A new installation gets a login. An existing one is never changed by itself: its lock would lose the connection.
+      if (isNew && !(status && status.nukiId)) { makeLogin(); await save(); }
       try { news = await homebridge.request('/changelog'); } catch (e) { news = null; }
       applyLanguage();
       $('nk-hist-refresh').addEventListener('click', async () => {
@@ -1066,6 +1110,7 @@
       $('nk-test').addEventListener('click', testToken);
       $('nk-br-host').addEventListener('change', async () => { obj('bridge').host = $('nk-br-host').value.trim() || undefined; await save(); });
       $('nk-br-token').addEventListener('change', async () => { obj('bridge').token = $('nk-br-token').value.trim() || undefined; await save(); });
+      $('nk-make-login').addEventListener('click', async () => { makeLogin(); await save(); renderAll(); });
       $('nk-br-find').addEventListener('click', findBridge);
       $('nk-br-test').addEventListener('click', testBridge);
       $('nk-add-switch').addEventListener('click', async () => {

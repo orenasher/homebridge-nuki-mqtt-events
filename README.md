@@ -100,7 +100,10 @@ At the bottom, **Advanced** opens every technical setting (ports, MQTT broker, M
 Once, in the **Nuki app**:
 1. Select the lock → **Settings → Features & Configuration → MQTT** → turn it on.
 2. **Host** = the IP of your Homebridge server (the settings page shows it). **Port** = 1883.
-3. Leave user and password empty. Turn on **Allow lock actions**. Save.
+3. **User name** and **password** = the ones shown in step 2 of the plugin's settings page. A new installation gets them by itself. Save the settings and restart Homebridge first.
+4. Turn on **Allow lock actions**. Save.
+
+**Already connected without a login?** Everything keeps working, but lock commands from other devices (such as Home Assistant) are blocked until there is one. To add it: press **Create a login** in step 2 of the settings page, save, restart Homebridge, and enter the details in the Nuki app. The lock is not connected to the plugin until you have entered them, so keep a key with you. Never open port 1883 to the internet.
 
 The status box at the top of the settings page shows **Connected** once the lock has sent its first message.
 

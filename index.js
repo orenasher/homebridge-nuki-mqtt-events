@@ -82,6 +82,8 @@ function brokerAddress(value) {
   return out;
 }
 
+const instances = new Set(); // every settings block of this plugin in this Homebridge
+
 const FINGERPRINT_SWITCH = { name: 'Nuki Fingerprint', sources: ['fingerprint'], actions: ['unlock', 'unlatch', 'locknGoUnlatch'] };
 
 // Ready-made setups ("Quick setup" in the settings). A config without a preset keeps working as before (custom).
@@ -114,7 +116,8 @@ class NukiMqttEvents {
     this.switches = [];
     // connection: 'mqtt' (default — Nuki with Wi-Fi / Thread) or 'bridge' (Nuki Bridge HTTP API, e.g. Smart Lock 2.0)
     this.mode = this.config.connection === 'bridge' ? 'bridge' : this.config.brokerMode || (this.config.host ? 'external' : 'embedded');
-    this.deviceKey = this.config.deviceId || 'nuki';
+    this.deviceKey = this.config.deviceId || 'nuki'; // see fixedDeviceKey()
+    instances.add(this);
     this.prefix = this.config.topicPrefix || 'nuki';
     this.nukiId = this.config.deviceId || null; // learned from incoming topics when not configured
     this.nukiState = null;
@@ -155,6 +158,7 @@ class NukiMqttEvents {
       this.watchTests();
     });
     api.on('shutdown', () => {
+      instances.delete(this);
       clearTimeout(this.relockTimer);
       clearInterval(this.childPoll);
       clearInterval(this.ledPoll);
@@ -169,25 +173,99 @@ class NukiMqttEvents {
 
   configureAccessory(acc) { this.cached.set(acc.UUID, acc); }
 
+  // The key inside the identity (UUID) of every accessory: the Nuki ID, or "nuki" when none was set. It stays what it
+  // was when the accessories were made: filling in or changing the Nuki ID later must not replace them in Home.
+  fixedDeviceKey() {
+    const own = String(this.config.deviceId || 'nuki');
+    const { Service, Characteristic, uuid } = this.api.hap;
+    const found = new Map();
+    for (const acc of this.cached.values()) {
+      const info = acc.getService(Service.AccessoryInformation);
+      const serial = String((info && info.getCharacteristic(Characteristic.SerialNumber).value) || '');
+      for (let i = serial.indexOf('-'); i > 0; i = serial.indexOf('-', i + 1)) {
+        const key = serial.slice(0, i), rest = serial.slice(i + 1);
+        if (![rest, `person-${rest}`, 'door-switch', 'homekit-door-lock', 'hap-lock'].some((x) => uuid.generate(`${PLATFORM}:${key}:${x}`) === acc.UUID)) continue;
+        found.set(key, (found.get(key) || 0) + 1);
+        break;
+      }
+    }
+    if (found.has(own)) return own;
+    // never the accessories of another Nuki that has its own block in the settings
+    const others = new Set([...instances].filter((x) => x !== this).map((x) => String(x.config.deviceId || 'nuki')));
+    const [best] = [...found].filter(([k]) => !others.has(k)).sort((x, y) => y[1] - x[1]);
+    return best ? best[0] : own;
+  }
+
+  // The accessory of every switch in the settings. A switch keeps its accessory (room, automations) when it is renamed:
+  // the settings page saves a fixed "id" with it, and the accessory remembers which switch it belongs to.
+  switchAccessories(defs) {
+    const { Service, Characteristic, uuid } = this.api.hap;
+    const uuidOf = (base) => uuid.generate(`${PLATFORM}:${this.deviceKey}:${base}`);
+    const idOf = (def) => String(def.id || def.name);
+    const sigOf = (def) => JSON.stringify([(def.sources || ['fingerprint']).slice().sort(), (def.actions || []).slice().sort(), (def.codeIds || []).map(Number).sort()]);
+    const found = new Map(); // switch id -> accessory
+    const taken = new Set();
+    const take = (id, acc) => { if (acc && !found.has(id) && !taken.has(acc)) { found.set(id, acc); taken.add(acc); } };
+    const cached = [...this.cached.values()];
+    for (const def of defs) take(idOf(def), cached.find((a) => a.context.switchId === idOf(def)));
+    for (const def of defs) { // made by an older version: the identity came from the name
+      const acc = this.cached.get(uuidOf(idOf(def)));
+      if (acc && acc.context.switchId === undefined) take(idOf(def), acc);
+    }
+    // Renamed without the settings page (JSON editor): the one switch that is gone and does exactly the same
+    const left = defs.filter((d) => !found.has(idOf(d)) && (!d.id || d.id === d.name));
+    const free = cached.filter((a) => a.context.switchId !== undefined && !taken.has(a));
+    for (const def of left) {
+      const same = free.filter((a) => a.context.switchSig === sigOf(def));
+      if (same.length === 1 && left.filter((d) => sigOf(d) === sigOf(def)).length === 1) take(idOf(def), same[0]);
+    }
+    return defs.map((def) => {
+      const id = idOf(def);
+      let acc = found.get(id);
+      const isNew = !acc;
+      if (isNew) {
+        let base = id;
+        for (let n = 2; this.cached.has(uuidOf(base)); n++) base = `${id}#${n}`; // that identity belongs to a renamed switch
+        acc = new this.api.platformAccessory(def.name, uuidOf(base));
+        acc.context.switchBase = base;
+        found.set(id, acc);
+        this.cached.set(acc.UUID, acc);
+      }
+      const c = acc.context;
+      const before = JSON.stringify(c);
+      const oldName = c.switchName || acc.displayName;
+      if (c.switchBase === undefined) c.switchBase = id;
+      const shared = defs.find((d) => idOf(d) === id); // two entries with one name share one accessory, as before
+      c.switchId = id;
+      if (def === shared) {
+        c.switchName = def.name;
+        c.switchSig = sigOf(def);
+        if (!isNew && oldName !== def.name) {
+          acc.displayName = def.name;
+          c.renameTo = def.name;
+          this.log.info(`Switch renamed: "${oldName}" → "${def.name}" (same accessory in Home)`);
+        }
+      }
+      acc.getService(Service.AccessoryInformation)
+        .setCharacteristic(Characteristic.Manufacturer, 'Oren Asher')
+        .setCharacteristic(Characteristic.Model, 'Nuki MQTT Event Switch')
+        .setCharacteristic(Characteristic.SerialNumber, `${this.deviceKey}-${c.switchBase}`);
+      if (isNew) this.api.registerPlatformAccessories(PLUGIN, PLATFORM, [acc]);
+      else if (JSON.stringify(c) !== before) this.api.updatePlatformAccessories([acc]);
+      return { def, acc };
+    });
+  }
+
   setup() {
     const { Service, Characteristic, uuid } = this.api.hap;
+    this.deviceKey = this.fixedDeviceKey();
     const defs = this.config.noSwitches ? [] : this.config.switches && this.config.switches.length
       ? this.config.switches
       : [{ name: 'Nuki Fingerprint', sources: ['fingerprint'] }];
     const keep = new Set();
 
-    for (const def of defs) {
-      const id = uuid.generate(`${PLATFORM}:${this.deviceKey}:${def.name}`);
-      keep.add(id);
-      let acc = this.cached.get(id);
-      if (!acc) {
-        acc = new this.api.platformAccessory(def.name, id);
-        this.api.registerPlatformAccessories(PLUGIN, PLATFORM, [acc]);
-      }
-      acc.getService(Service.AccessoryInformation)
-        .setCharacteristic(Characteristic.Manufacturer, 'Oren Asher')
-        .setCharacteristic(Characteristic.Model, 'Nuki MQTT Event Switch')
-        .setCharacteristic(Characteristic.SerialNumber, `${this.deviceKey}-${def.name}`);
+    for (const { def, acc } of this.switchAccessories(defs)) {
+      keep.add(acc.UUID);
       const svc = acc.getService(Service.Switch) || acc.addService(Service.Switch, def.name);
       const sw = {
         def,
@@ -201,6 +279,14 @@ class NukiMqttEvents {
       svc.getCharacteristic(Characteristic.On)
         .onGet(() => sw.on)
         .onSet((v) => { if (v) this.pulse(sw, 'manual'); else this.set(sw, false); });
+      if (acc.context.renameTo) {
+        svc.setCharacteristic(Characteristic.Name, def.name);
+        if (Characteristic.ConfiguredName) {
+          if (!svc.testCharacteristic(Characteristic.ConfiguredName)) svc.addOptionalCharacteristic(Characteristic.ConfiguredName);
+          svc.setCharacteristic(Characteristic.ConfiguredName, def.name);
+        }
+        delete acc.context.renameTo;
+      }
       this.switches.push(sw);
     }
 
@@ -1365,7 +1451,7 @@ class NukiMqttEvents {
         passcode: Number(c.passcode) || 20262027,
         discriminator: Number(c.discriminator) || 3127,
         name: c.name || 'Front Door',
-        serial: String(this.config.deviceId || 'nuki-lock'),
+        serial: this.deviceKey === 'nuki' ? 'nuki-lock' : String(this.deviceKey), // fixed, like the accessories
         lockState: this.nukiState !== null ? NUKI_TO_MATTER[this.nukiState] : undefined,
         doorOpen: c.showDoorState === false ? null : this.doorOpen,
         battery: this.battery,

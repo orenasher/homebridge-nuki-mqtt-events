@@ -2,6 +2,18 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.22.1
+
+### English
+- 🏷️ **Rename a switch without losing it** – a new name for a fingerprint or code switch in the settings now keeps the same switch in Home, with its room and automations. Until now it was removed and a new one was added.
+- 🆔 **Fill in the Nuki ID at any time** – filling it in or changing it no longer replaces the accessories in Home.
+- ✅ Nothing changes when you update: all your accessories, names and automations stay.
+
+### עברית
+- 🏷️ **שינוי שם של מתג בלי לאבד אותו** – שם חדש למתג טביעת אצבע או קוד בהגדרות משאיר את אותו מתג בבית, עם החדר והאוטומציות שלו. עד עכשיו הוא הוסר ונוסף מתג חדש.
+- 🆔 **אפשר למלא Nuki ID בכל זמן** – מילוי או שינוי שלו כבר לא מחליפים את האביזרים בבית.
+- ✅ שום דבר לא משתנה בעדכון: כל האביזרים, השמות והאוטומציות נשארים.
+
 ## 1.22.0
 
 ### English

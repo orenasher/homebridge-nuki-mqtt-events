@@ -919,10 +919,18 @@
       }
     }
 
+    // Every switch has a fixed id, so a new name keeps the same accessory in Home. For a switch from an older
+    // version the id is the name it has now, because its accessory was made from that name.
+    function switchList() {
+      const list = cfg.switches && cfg.switches.length ? cfg.switches : [{ name: 'Nuki Fingerprint', sources: ['fingerprint'] }];
+      for (const sw of list) if (!sw.id) sw.id = sw.name || 'Nuki Fingerprint';
+      return list;
+    }
+
     function renderSwitches() {
       const box = $('nk-switches');
       box.innerHTML = '';
-      const list = cfg.switches && cfg.switches.length ? cfg.switches : [{ name: 'Nuki Fingerprint', sources: ['fingerprint'] }];
+      const list = switchList();
       list.forEach((sw, i) => {
         const li = document.createElement('li');
         const name = input('nk-sw-' + i, sw.name, 'Nuki Fingerprint', async (v) => { list[i].name = v || 'Nuki Fingerprint'; cfg.switches = list; await save(); });
@@ -1114,8 +1122,8 @@
       $('nk-br-find').addEventListener('click', findBridge);
       $('nk-br-test').addEventListener('click', testBridge);
       $('nk-add-switch').addEventListener('click', async () => {
-        const list = cfg.switches && cfg.switches.length ? cfg.switches : [{ name: 'Nuki Fingerprint', sources: ['fingerprint'] }];
-        list.push({ name: 'Nuki Code', sources: ['code'] });
+        const list = switchList();
+        list.push({ id: 'sw-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: 'Nuki Code', sources: ['code'] });
         cfg.switches = list;
         await save();
         renderSwitches();

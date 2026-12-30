@@ -22,27 +22,63 @@ module.exports = (api) => api.registerPlatform(PLUGIN, PLATFORM, NukiMqttEvents)
 // Matter schedules → Nuki authorization limits (the keypad holds one day mask, one time window, one date range)
 const NUKI_DAY = { sunday: 1, monday: 64, tuesday: 32, wednesday: 16, thursday: 8, friday: 4, saturday: 2 };
 const MATTER_DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-function nukiLimits(sched) {
+// Several Home schedules cannot be joined without opening the door at times nobody allowed. So: windows with the
+// same hours are joined into one day mask; otherwise only the first window counts, and only one date range (the
+// current one, or else the next one). `notes` says what was left out.
+function nukiLimits(sched, notes = []) {
   const out = { allowedWeekDays: 127, allowedFromTime: 0, allowedUntilTime: 0, allowedFromDate: null, allowedUntilDate: null };
   if (!sched) return out;
   const week = sched.week || [];
   if (week.length) {
-    let mask = 0, from = 24 * 60, until = 0;
-    for (const w of week) {
+    const hours = (w) => [w.startHour * 60 + w.startMinute, w.endHour * 60 + w.endMinute];
+    const [from, until] = hours(week[0]);
+    const same = week.filter((w) => hours(w).join() === `${from},${until}`);
+    let mask = 0;
+    for (const w of same) {
       const dm = w.daysMask;
       MATTER_DAYS.forEach((d, i) => { if (typeof dm === 'number' ? dm & (1 << i) : dm && dm[d]) mask |= NUKI_DAY[d]; });
-      from = Math.min(from, w.startHour * 60 + w.startMinute);
-      until = Math.max(until, w.endHour * 60 + w.endMinute);
     }
     out.allowedWeekDays = mask || 127;
     if (!(from === 0 && until >= 23 * 60 + 59)) { out.allowedFromTime = from; out.allowedUntilTime = until; }
+    if (same.length < week.length) notes.push('hours');
   }
-  const year = sched.year || [];
+  const year = (sched.year || []).slice().sort((x, y) => x.localStartTime - y.localStartTime);
   if (year.length) {
     const local = (t) => { const d = new Date((t + 946684800) * 1000); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes()).toISOString(); };
-    out.allowedFromDate = local(Math.min(...year.map((y) => y.localStartTime)));
-    out.allowedUntilDate = local(Math.max(...year.map((y) => y.localEndTime)));
+    const y = year.find((x) => Date.parse(local(x.localEndTime)) > Date.now()) || year[year.length - 1];
+    out.allowedFromDate = local(y.localStartTime);
+    out.allowedUntilDate = local(y.localEndTime);
+    if (year.length > 1) notes.push('dates');
   }
+  return out;
+}
+
+// A port number from the settings, or the default (with a message) when it is not a real port
+function portOr(value, def, name, log) {
+  if (value === undefined || value === null || value === '') return def;
+  const n = Number(value);
+  if (Number.isInteger(n) && n >= 1 && n <= 65535) return n;
+  log.error(`${name} in the settings is not a valid port (1–65535) — using ${def}`);
+  return def;
+}
+
+// The broker address from the settings. People paste full addresses, also with a login in them:
+// it is taken apart here, so the login still works but never reaches the log.
+function brokerAddress(value) {
+  let s = String(value || '').trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const out = { host: '127.0.0.1', port: null, username: null, password: null };
+  const at = s.lastIndexOf('@');
+  if (at >= 0) {
+    const dec = (x) => { try { return decodeURIComponent(x); } catch (e) { return x; } };
+    const login = s.slice(0, at), c = login.indexOf(':');
+    out.username = dec(c >= 0 ? login.slice(0, c) : login);
+    if (c >= 0) out.password = dec(login.slice(c + 1));
+    s = s.slice(at + 1);
+  }
+  s = s.split(/[/?#]/)[0];
+  const m = /^\[([^\]]+)\](?::(\d+))?$/.exec(s) || /^([^:]+):(\d+)$/.exec(s);
+  if (m) { s = m[1]; if (m[2]) out.port = Number(m[2]); }
+  if (s) out.host = s;
   return out;
 }
 
@@ -98,10 +134,15 @@ class NukiMqttEvents {
     api.on('didFinishLaunching', () => {
       this.setup();
       if (this.mode === 'bridge') this.startBridge();
-      else if (this.mode === 'embedded') this.startBroker(); else this.connect();
+      else if (this.mode === 'embedded') this.startBroker().catch((e) => this.log.error(`Built-in MQTT broker: ${e.message}`));
+      else try { this.connect(); } catch (e) { this.log.error(`Could not connect to the MQTT broker: ${e.message}. Check the broker address and port in the settings.`); }
       if (this.lockCfg && this.lockType === 'matter') this.startLock();
       if (this.childCfg) this.startChildLock();
-      if (this.lockCfg && this.lockType === 'matter' && this.lockCfg.accessCodes !== false) this.loadCodes();
+      if (this.lockCfg && this.lockType === 'matter' && this.lockCfg.accessCodes !== false) {
+        this.loadCodes();
+        // limits an older version sent too wide (or a date range that has passed) are corrected on the keypad
+        if (Object.values(this.codeMap).some((e) => !e.removed && e.id && JSON.stringify(e.sentLimits || this.limitsFor(null)) !== JSON.stringify(this.limitsFor(e.userIndex)))) this.syncCodesSoon();
+      }
       if (this.config.personSensors) {
         setTimeout(() => this.refreshPeople(), 5000); // after every restart
         this.peopleTimer = setInterval(() => this.refreshPeople(), 10 * 60 * 1000);
@@ -169,7 +210,10 @@ class NukiMqttEvents {
     }
     if (this.keypadCfg) keep.add(this.setupKeypad());
     if (this.lockCfg) for (const id of this.setupAlerts()) keep.add(id);
-    if (this.config.personSensors) for (const id of this.setupPersonSensors(this.loadPeople())) keep.add(id);
+    if (this.config.personSensors) {
+      if (!this.peopleFileOk()) this.rebuildPeople();
+      for (const id of this.setupPersonSensors(this.loadPeople())) keep.add(id);
+    }
     if (this.childCfg && this.childCfg.style !== 'matter' && !(this.lockCfg && this.lockType === 'homekit')) {
       try { keep.add(this.setupChildLock()); } catch (e) { this.log.error(`Child lock setup failed: ${e.stack || e.message}`); }
     }
@@ -215,10 +259,41 @@ class NukiMqttEvents {
 
   // ---------- A sensor per person: opens for a moment when that person unlocks (Home notifies with the name) ----------
 
-  peopleFile() { return require('path').join(this.api.user.storagePath(), 'nuki-matter-lock', 'people.json'); }
+  // Not in the pairing folder (nuki-matter-lock): resetting the pairing deletes that folder
+  peopleFile() { return require('path').join(this.api.user.storagePath(), 'nuki-mqtt-events-people.json'); }
 
-  loadPeople() {
-    try { return JSON.parse(require('fs').readFileSync(this.peopleFile(), 'utf8')); } catch (e) { return []; }
+  readPeople(file) {
+    try { const v = JSON.parse(require('fs').readFileSync(file, 'utf8')); return Array.isArray(v) ? v.filter((x) => x && x.authId != null) : null; } catch (e) { return null; }
+  }
+
+  peopleFileOk() { return this.readPeople(this.peopleFile()) !== null; }
+
+  loadPeople() { return this.readPeople(this.peopleFile()) || []; }
+
+  savePeople(list) {
+    const fs = require('fs');
+    const tmp = `${this.peopleFile()}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(list, null, 2));
+    fs.renameSync(tmp, this.peopleFile()); // never a half-written file
+  }
+
+  // No list (first start of this version, deleted or damaged): take it from the old place, and add the sensors that
+  // are already in Home, so a missing file never removes a sensor with its room, name and automations.
+  rebuildPeople() {
+    const old = this.readPeople(require('path').join(this.api.user.storagePath(), 'nuki-matter-lock', 'people.json'));
+    const list = old || [];
+    if (!old) {
+      const { Service, Characteristic, uuid } = this.api.hap;
+      for (const acc of this.cached.values()) {
+        const info = acc.getService(Service.AccessoryInformation);
+        const serial = String((info && info.getCharacteristic(Characteristic.SerialNumber).value) || '');
+        const authId = acc.context.authId ?? (serial.startsWith(`${this.deviceKey}-`) ? serial.slice(this.deviceKey.length + 1) : null);
+        if (authId == null || acc.UUID !== uuid.generate(`${PLATFORM}:${this.deviceKey}:person-${authId}`)) continue;
+        list.push({ authId: Number(authId), name: acc.context.personName || acc.displayName, learned: true });
+      }
+      if (list.length) this.log.info(`The list of people was missing — kept the ${list.length} person sensor(s) already in Home`);
+    }
+    try { if (old || list.length) this.savePeople(list); } catch (e) { this.log.warn(`Person sensors: could not save the list: ${e.message}`); }
   }
 
   personOff() { return new Set((this.config.peopleOff || []).map(String)); }
@@ -264,6 +339,7 @@ class NukiMqttEvents {
         this.log.info(`Person sensor renamed: "${acc.context.personName}" → "${name}"`);
       }
       acc.context.personName = name;
+      acc.context.authId = person.authId;
       svc.getCharacteristic(Characteristic.ContactSensorState).onGet(() => (this.personState[person.authId] ? 1 : 0));
       this.personSvc[person.authId] = { svc, person: { ...person, name } };
       ids.push(id);
@@ -278,6 +354,7 @@ class NukiMqttEvents {
     try {
       const ours = /^(Apple Home|Home)( \d+)?$/;
       const auths = await web.listAuths();
+      if (!auths.length) { this.log.debug('Person sensors: Nuki Web gave an empty list — nothing changed'); return; }
       // Keypad people (code / fingerprint) and Nuki-app users (phones) — not Nuki Web itself or the codes this plugin made
       const list = auths
         .filter((a) => a.type === 13 && a.name && !ours.test(String(a.name).trim()))
@@ -295,9 +372,7 @@ class NukiMqttEvents {
       if (JSON.stringify(old) === JSON.stringify(list)) return;
       this.log.info(`People on the keypad: ${list.map((x) => x.name).join(', ') || '(none)'}`);
       this.writeStatus();
-      const fs = require('fs');
-      fs.mkdirSync(require('path').dirname(this.peopleFile()), { recursive: true });
-      fs.writeFileSync(this.peopleFile(), JSON.stringify(list, null, 2));
+      this.savePeople(list);
       this.setupPersonSensors(list);
       const keepIds = new Set(list.map((x) => String(x.authId)));
       const { uuid } = this.api.hap;
@@ -332,9 +407,7 @@ class NukiMqttEvents {
       if (!list.some((x) => String(x.authId) === String(id))) {
         list.push({ authId: id, name: ev.codeId > 0 ? `Keypad ${id}` : `Nuki app ${id}`, learned: true });
         try {
-          const fs = require('fs');
-          fs.mkdirSync(require('path').dirname(this.peopleFile()), { recursive: true });
-          fs.writeFileSync(this.peopleFile(), JSON.stringify(list, null, 2));
+          this.savePeople(list);
         } catch (e) { /* ignore */ }
         this.log.info(`New person ${id} (not on Nuki Web) — added a sensor; rename it in the settings page`);
         this.setupPersonSensors(list);
@@ -1001,6 +1074,10 @@ class NukiMqttEvents {
     if (empty) delete this.userLimits[userIndex]; else this.userLimits[userIndex] = sched;
     try { require('fs').writeFileSync(this.limitsFile(), JSON.stringify(this.userLimits), { mode: 0o600 }); } catch (e) { /* folder not there yet */ }
     this.log.info(`Access codes: ${empty ? 'no time limits' : 'time limits'} for Home user ${userIndex}`);
+    const notes = [];
+    if (!empty) nukiLimits(sched, notes);
+    if (notes.includes('hours')) this.log.warn(`Access codes: Home user ${userIndex} has different hours on different days. The Nuki Keypad holds only one time window per code, so the code works only in the first one`);
+    if (notes.includes('dates')) this.log.warn(`Access codes: Home user ${userIndex} has several date ranges. The Nuki Keypad holds only one per code, so the code works only in the current (or next) one`);
     if (!this.codeMap) this.loadCodes();
     this.syncCodesSoon();
   }
@@ -1166,7 +1243,7 @@ class NukiMqttEvents {
     const svc = acc.getService(Service.Switch) || acc.addService(Service.Switch, name);
     this.doorAcc = acc;
     this.doorSvc = svc;
-    this.doorOpen = typeof acc.context.doorOpen === 'boolean' ? acc.context.doorOpen : false;
+    this.doorOpen = typeof acc.context.doorOpen === 'boolean' ? acc.context.doorOpen : null; // null = not known yet
     svc.getCharacteristic(Characteristic.On)
       .onGet(() => this.doorOpen === true)
       .onSet((v) => this.setDoor(!!v, 'Home automation'));
@@ -1284,13 +1361,13 @@ class NukiMqttEvents {
         onSchedule: (userIndex, sched) => this.onSchedule(userIndex, sched),
       }, {
         storagePath: path.join(this.api.user.storagePath(), 'nuki-matter-lock'),
-        port: Number(c.matterPort) || 5560,
+        port: portOr(c.matterPort, 5560, 'The Matter port', this.log),
         passcode: Number(c.passcode) || 20262027,
         discriminator: Number(c.discriminator) || 3127,
         name: c.name || 'Front Door',
         serial: String(this.config.deviceId || 'nuki-lock'),
         lockState: this.nukiState !== null ? NUKI_TO_MATTER[this.nukiState] : undefined,
-        doorOpen: c.showDoorState === false ? false : this.doorOpen,
+        doorOpen: c.showDoorState === false ? null : this.doorOpen,
         battery: this.battery,
         childLock: opts.childLock,
         accessCodes: opts.accessCodes !== false && c.accessCodes !== false,
@@ -1441,7 +1518,7 @@ class NukiMqttEvents {
       this.onKeypadBattery(payload);
     } else if (topicMatches(this.eventTopic(), topic)) {
       this.learnId(topic);
-      if (!retained) this.handle(payload);
+      if (!retained && this.eventsTrusted()) this.handle(payload);
     } else if (topicMatches(this.stateTopic(), topic)) {
       this.learnId(topic);
       this.onNukiState(payload);
@@ -1458,6 +1535,17 @@ class NukiMqttEvents {
     }
   }
 
+  // Without a login on the built-in broker, any device on the network can send a "fingerprint" message.
+  // Such events must not turn on a switch that disarms an alarm, so they are ignored until there is a login.
+  eventsTrusted() {
+    if (!this.broker || this.broker.hasLogin()) return true;
+    if (Date.now() - (this.untrustedAt || 0) > 600000) {
+      this.untrustedAt = Date.now();
+      this.log.warn('Ignored a door event (fingerprint / code / person): the built-in MQTT broker has no user name and password, so anyone on your network could have sent it. Open the plugin settings, step 2, press "Create a login", and enter it in the Nuki app too.');
+    }
+    return false;
+  }
+
   publish(topic, payload) {
     if (this.broker) this.broker.publish(topic, Buffer.from(payload), false, null);
     else if (this.client) this.client.publish(topic, payload, { qos: 1 });
@@ -1465,7 +1553,7 @@ class NukiMqttEvents {
 
   async startBroker() {
     const c = this.config;
-    const port = Number(c.brokerPort) || 1883;
+    const port = portOr(c.brokerPort, 1883, 'The built-in broker port', this.log);
     const filter = this.eventTopic();
     this.broker = new MiniBroker({ username: c.username, password: c.password });
     const fs = require('fs');
@@ -1506,7 +1594,7 @@ class NukiMqttEvents {
       await this.broker.listen(port, '0.0.0.0');
       this.log.info(`Built-in MQTT broker listening on port ${port}${c.username ? ' (login required)' : ' (no login)'} — waiting for ${filter}`);
       if (!this.broker.hasLogin()) {
-        this.log.warn('The built-in MQTT broker has no full login (username and password). Lock commands from other devices are blocked, but a device on your network could still send false lock events (such as a fingerprint). Open the plugin settings, step 2, and press "Create a login".');
+        this.log.error('ACTION NEEDED: the built-in MQTT broker has no full login (username and password). The fingerprint, code and person sensors and switches do NOT work until there is one, and lock commands from other devices are blocked. Open the plugin settings, step 2, press "Create a login", save, restart Homebridge, and enter the same details in the Nuki app.');
       }
     } catch (e) {
       this.log.error(`Could not start the built-in MQTT broker on port ${port}: ${e.message}. Is another MQTT broker already using this port?`);
@@ -1516,18 +1604,23 @@ class NukiMqttEvents {
   connect() {
     const mqtt = require('mqtt');
     const c = this.config;
-    const url = `mqtt://${c.host || '127.0.0.1'}:${c.port || 1883}`;
+    const a = brokerAddress(c.host);
+    const port = portOr(c.port, portOr(a.port, 1883, 'The port in the broker address', this.log), 'The external broker port', this.log);
+    const where = `${a.host}:${port}`; // for the log: never the login
     const topics = [this.eventTopic()];
     if (this.lockCfg || this.hapLock) topics.push(this.stateTopic(), this.batteryTopic());
     else if (this.keypadCfg) topics.push(`${this.prefix}/${this.config.deviceId || '+'}/keypadBatteryCritical`);
-    this.client = mqtt.connect(url, {
-      username: c.username || undefined,
-      password: c.password || undefined,
+    this.client = mqtt.connect({
+      protocol: 'mqtt',
+      host: a.host,
+      port,
+      username: c.username || a.username || undefined,
+      password: c.password || a.password || undefined,
       clientId: `hb-nuki-events-${Math.random().toString(16).slice(2, 8)}`,
       reconnectPeriod: 5000,
     });
     this.client.on('connect', () => {
-      this.log.info(`Connected to ${url}, listening on ${topics.join(', ')}`);
+      this.log.info(`Connected to ${where}, listening on ${topics.join(', ')}`);
       this.client.subscribe(topics, { qos: 0 });
     });
     this.client.on('error', (e) => this.log.warn('MQTT error:', e.message));
@@ -1543,8 +1636,8 @@ class NukiMqttEvents {
     const b = this.config.bridge || {};
     if (!b.token) { this.log.error('Bridge: no token — copy it from the Nuki app (Bridge → Manage Bridge → HTTP API) into the settings'); return; }
     this.bridge = new NukiBridge({
-      host: b.host, port: b.port, token: b.token, plainToken: b.plainToken,
-      nukiId: this.config.deviceId, callbackPort: b.callbackPort, callbackHost: b.callbackHost,
+      host: b.host, port: portOr(b.port, 8080, 'The Bridge port', this.log), token: b.token, plainToken: b.plainToken,
+      nukiId: this.config.deviceId, callbackPort: portOr(b.callbackPort, 8891, 'The callback port', this.log), callbackHost: b.callbackHost,
       pollSeconds: b.pollSeconds, log: this.log,
     });
     this.bridge.on('device', (d) => {

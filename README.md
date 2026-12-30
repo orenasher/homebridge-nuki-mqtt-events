@@ -103,7 +103,7 @@ Once, in the **Nuki app**:
 3. **User name** and **password** = the ones shown in step 2 of the plugin's settings page. A new installation gets them by itself. Save the settings and restart Homebridge first.
 4. Turn on **Allow lock actions**. Save.
 
-**Already connected without a login?** Everything keeps working, but lock commands from other devices (such as Home Assistant) are blocked until there is one. To add it: press **Create a login** in step 2 of the settings page, save, restart Homebridge, and enter the details in the Nuki app. The lock is not connected to the plugin until you have entered them, so keep a key with you. Never open port 1883 to the internet.
+**⚠️ Already connected without a login?** The fingerprint and code switches and the person sensors **do not work until there is a login** (version 1.22.0 and later), and lock commands from other devices (such as Home Assistant) are blocked. Without a login, any device on your network could fake a fingerprint and disarm your alarm. Locking and unlocking from Apple Home keeps working. To add one: press **Create a login** in step 2 of the settings page, save, restart Homebridge, and enter the details in the Nuki app. The lock is not connected to the plugin until you have entered them, so keep a key with you. Never open port 1883 to the internet.
 
 The status box at the top of the settings page shows **Connected** once the lock has sent its first message.
 
@@ -140,6 +140,8 @@ In the lock's page in Home you then have: battery, **Child Lock**, **Manage Acce
 > ```bash
 > sudo hb-service stop && sudo rm -rf /var/lib/homebridge/nuki-matter-lock && sudo hb-service start
 > ```
+>
+> This deletes only the pairing. The person sensors, with their rooms, names and automations, stay.
 
 ## 6. Connect a door sensor
 So the lock knows when the door is open, the plugin creates a switch named **Door Open**. Link your door sensor to it with two automations in the Home app:
@@ -152,7 +154,7 @@ Now auto-lock waits for the door to close, and the alerts know when it is open.
 In the lock's page in Home → **Manage Access**: add your code, or a guest with a code.
 - The code appears on the Nuki Keypad within seconds, named **Apple Home** (several codes: Apple Home 1, Apple Home 2…).
 - Remove it in Home → it is removed from the keypad.
-- Guest limited to certain days / hours / dates → the keypad code gets the same limits.
+- Guest limited to certain days / hours / dates → the keypad code gets the same limits. The Nuki Keypad holds one time window and one date range per code: if Home has different hours on different days, the code works only in the first window (the log says so).
 - **Keypad codes are 6 digits from 1 to 9 (no 0) and do not start with 12.** Any other code works in Home only.
 
 Codes you add directly in the Nuki app are not touched by the plugin.

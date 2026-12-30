@@ -2,7 +2,7 @@
   "pluginAlias": "NukiMqttEvents",
   "pluginType": "platform",
   "singular": true,
-  "headerDisplay": "**Nuki for Apple Home — set up in 3 steps**\n\n1. Pick a ready-made setup below.\n2. In the **Nuki app**: Smart Lock → Settings → Features & Configuration → **MQTT** → turn it on, Host = this Homebridge server's IP, Port = 1883 (leave user/password empty).\n3. Paste a **Nuki Web token** if your setup uses the child lock or keypad codes, save, restart Homebridge, and add the lock in the Home app with the code shown in the log.",
+  "headerDisplay": "**Nuki for Apple Home — set up in 3 steps**\n\n1. Pick a ready-made setup below.\n2. In the **Nuki app**: Smart Lock → Settings → Features & Configuration → **MQTT** → turn it on, Host = this Homebridge server's IP, Port = 1883 ; user name and password = the ones you set below under Advanced. Without them, the fingerprint and code switches do not work.\n3. Paste a **Nuki Web token** if your setup uses the child lock or keypad codes, save, restart Homebridge, and add the lock in the Home app with the code shown in the log.",
   "schema": {
     "type": "object",
     "properties": {
@@ -79,6 +79,8 @@
           "port": {
             "title": "Bridge port",
             "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
             "default": 8080
           },
           "token": {
@@ -94,6 +96,8 @@
           "callbackPort": {
             "title": "Callback port on this server",
             "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
             "default": 8891,
             "description": "The Bridge pushes every change to this port."
           },
@@ -141,6 +145,8 @@
       "brokerPort": {
         "title": "Built-in broker port",
         "type": "integer",
+        "minimum": 1,
+        "maximum": 65535,
         "default": 1883,
         "condition": {
           "functionBody": "return model.connection !== 'bridge' && (model.brokerMode !== 'external');"
@@ -157,6 +163,8 @@
       "port": {
         "title": "External broker port",
         "type": "integer",
+        "minimum": 1,
+        "maximum": 65535,
         "default": 1883,
         "condition": {
           "functionBody": "return model.connection !== 'bridge' && (model.brokerMode === 'external');"
@@ -401,6 +409,8 @@
           "matterPort": {
             "title": "Matter port",
             "type": "integer",
+            "minimum": 1,
+            "maximum": 65535,
             "default": 5560
           },
           "passcode": {

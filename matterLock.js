@@ -190,11 +190,11 @@ async function startMatterLock(p, o) {
   const initial = {
     id: 'lock',
     doorLock: {
-      lockState: o.lockState ?? LockState.Locked,
+      lockState: o.lockState ?? null, // null = not known yet
       lockType: 0, // dead bolt
       actuatorEnabled: true,
       operatingMode: 0,
-      doorState: o.doorOpen ? DoorState.Open : DoorState.Closed,
+      doorState: o.doorOpen == null ? null : o.doorOpen ? DoorState.Open : DoorState.Closed,
       autoRelockTime: 0,
       ...(o.accessCodes ? {
         numberOfTotalUsersSupported: 20,

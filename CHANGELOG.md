@@ -2,6 +2,22 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.22.0
+
+### English
+- ⚠️ **Read this before updating: the built-in MQTT broker now needs a user name and password** – without them, the fingerprint and code switches and the person sensors do not work, nor automations that use them, such as disarming an alarm. Anyone on your network could have faked a fingerprint. In step 2 of the settings press **Create a login**, save, restart Homebridge, and enter the same details in the Nuki app. Already have a login, or use a Nuki Bridge or another MQTT broker? Nothing changes for you.
+- 🔢 **Guest codes are never open longer than you chose** – when Home has different hours on different days, or several date ranges, the keypad code used to work during all the time between them. The Nuki Keypad holds one window per code, so now only the first one (and the current dates) is used, and the log says so.
+- 🚪 **No guessing after a restart** – until the lock and the door sensor have reported, Home shows "unknown" and not "locked" and "closed".
+- 👤 **Person sensors stay** – resetting the Matter pairing, or a missing file, no longer removes them from Home.
+- 🛡️ **A wrong port number no longer stops Homebridge**, and a password written inside the broker address stays out of the log.
+
+### עברית
+- ⚠️ **לקרוא לפני העדכון: ברוקר ה‑MQTT המובנה צריך עכשיו שם משתמש וסיסמה** – בלעדיהם מתגי טביעת האצבע והקוד וחיישני האנשים לא פועלים, וגם לא אוטומציות שתלויות בהם, כמו נטרול אזעקה. כל מכשיר ברשת היה יכול לזייף טביעת אצבע. בשלב 2 בהגדרות לוחצים **יצירת שם משתמש וסיסמה**, שומרים, מפעילים מחדש את Homebridge ומזינים את אותם פרטים באפליקציית נוקי. כבר יש שם משתמש וסיסמה, או שמחוברים דרך Nuki Bridge או ברוקר MQTT אחר? שום דבר לא משתנה.
+- 🔢 **קוד של אורח אף פעם לא פתוח יותר ממה שבחרתם** – כשב‑Home הוגדרו שעות שונות לימים שונים, או כמה טווחי תאריכים, הקוד עבד גם בכל הזמן שביניהם. בקודן של נוקי יש מקום לחלון אחד לכל קוד, ולכן עכשיו נכנסים רק החלון הראשון והתאריכים הנוכחיים, וזה נכתב בלוג.
+- 🚪 **בלי ניחושים אחרי הפעלה מחדש** – עד שהמנעול וחיישן הדלת מדווחים, הבית מציג "לא ידוע" ולא "נעול" ו"סגור".
+- 👤 **חיישני האנשים נשארים** – איפוס הצימוד של Matter, או קובץ חסר, כבר לא מסירים אותם מהבית.
+- 🛡️ **מספר פורט שגוי כבר לא עוצר את Homebridge**, וסיסמה שנכתבה בתוך כתובת הברוקר לא מופיעה בלוג.
+
 ## 1.21.2
 
 ### English

@@ -2,6 +2,16 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.22.2
+
+### English
+- 🔢 **A removed guest code is always removed** – a code you removed in Home while the internet was down, just before Homebridge restarted, could stay on the keypad. Now the plugin finishes the job after the restart. The same goes for codes you added or changed.
+- 🚪 **No late unlocking (external MQTT broker)** – when the connection to the broker is down, a lock or unlock command is refused at once. Until now it could wait, and open the door after the connection came back. An auto-lock that was refused starts again when the connection is back. The built-in broker never did this.
+
+### עברית
+- 🔢 **קוד אורח שנמחק באמת נמחק** – קוד שמחקתם באפליקציית הבית כשהאינטרנט היה מנותק, רגע לפני ש‑Homebridge הופעל מחדש, היה יכול להישאר בקודן. עכשיו הפלאגין משלים את המחיקה אחרי ההפעלה. כך גם לגבי קודים שהוספתם או שיניתם.
+- 🚪 **בלי פתיחה מאוחרת (ברוקר MQTT חיצוני)** – כשהחיבור לברוקר מנותק, פקודת נעילה או פתיחה נדחית מיד. עד עכשיו היא הייתה יכולה לחכות ולפתוח את הדלת כשהחיבור חזר. נעילה אוטומטית שנדחתה מתחילה מחדש כשהחיבור חוזר. בברוקר המובנה זה לא קרה.
+
 ## 1.22.1
 
 ### English

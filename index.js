@@ -144,7 +144,9 @@ class NukiMqttEvents {
       if (this.lockCfg && this.lockType === 'matter' && this.lockCfg.accessCodes !== false) {
         this.loadCodes();
         // limits an older version sent too wide (or a date range that has passed) are corrected on the keypad
-        if (Object.values(this.codeMap).some((e) => !e.removed && e.id && JSON.stringify(e.sentLimits || this.limitsFor(null)) !== JSON.stringify(this.limitsFor(e.userIndex)))) this.syncCodesSoon();
+        // and so is everything that did not reach the keypad before the restart: a code removed, added or changed in Home while the internet was down
+        const wide = (e) => e.id && JSON.stringify(e.sentLimits || this.limitsFor(null)) !== JSON.stringify(this.limitsFor(e.userIndex));
+        if (Object.values(this.codeMap).some((e) => e.removed || !e.synced || wide(e)) && this.web()) this.syncCodesSoon();
       }
       if (this.config.personSensors) {
         setTimeout(() => this.refreshPeople(), 5000); // after every restart
@@ -986,7 +988,12 @@ class NukiMqttEvents {
           throw new this.api.hap.HapStatusError(-70402);
         }
         this.hapTarget = Number(v);
-        this.actuate(action, 'Home (HomeKit lock)').catch((e) => this.log.warn(`HomeKit lock: ${e.message}`));
+        this.actuate(action, 'Home (HomeKit lock)').catch((e) => {
+          this.log.warn(`HomeKit lock: ${e.message}`);
+          // not done: Home goes back to the real state instead of staying on "Unlocking…"
+          this.hapTarget = undefined;
+          setTimeout(() => lock.updateCharacteristic(Characteristic.LockTargetState, UNLOCKED_STATES.includes(this.nukiState) ? 0 : 1), 500);
+        });
       });
     // the child lock lives on the Lock Management service below (Home ignored it here)
     if (lock.testCharacteristic(Characteristic.LockPhysicalControls)) lock.removeCharacteristic(lock.getCharacteristic(Characteristic.LockPhysicalControls));
@@ -1410,7 +1417,10 @@ class NukiMqttEvents {
     this.relockTimer = setTimeout(() => {
       this.relockTimer = null;
       if (this.doorOpen === true || !UNLOCKED_STATES.includes(this.nukiState)) return;
-      this.actuate('lock', 'auto-lock').catch((e) => this.log.warn(`Auto-lock failed: ${e.message}`));
+      this.actuate('lock', 'auto-lock').catch((e) => {
+        this.log.warn(`Auto-lock failed: ${e.message}`);
+        if (this.mode === 'external' && !(this.client && this.client.connected)) this.relockOnConnect = true;
+      });
     }, delay * 1000);
   }
 
@@ -1479,6 +1489,8 @@ class NukiMqttEvents {
   // Send a lock action to the Nuki and wait until it reports the target state.
   actuate(action, why) {
     if (!this.nukiId) return Promise.reject(new Error(this.mode === 'bridge' ? 'no lock found on the Nuki Bridge yet' : 'Nuki device ID not known yet (no MQTT message received from the lock)'));
+    // The connection is down: refuse now, a command must never wait and reach the door later
+    if (this.mode === 'external' && !(this.client && this.client.connected)) return Promise.reject(new Error('not connected to the MQTT broker — the command was not sent'));
     // unlatch = open the door (pull the latch); it is sent even when the lock is already unlocked
     const done = action === 'lock' ? (s) => s === 1 : action === 'unlatch' ? (s) => s === 5 || s === 7 : (s) => UNLOCKED_STATES.includes(s);
     if (action !== 'unlatch' && done(this.nukiState)) return Promise.resolve();
@@ -1634,7 +1646,8 @@ class NukiMqttEvents {
 
   publish(topic, payload) {
     if (this.broker) this.broker.publish(topic, Buffer.from(payload), false, null);
-    else if (this.client) this.client.publish(topic, payload, { qos: 1 });
+    // qos 0: never kept for later, not by this client and not by the broker. A door must not open long after the tap.
+    else if (this.client && this.client.connected) this.client.publish(topic, payload, { qos: 0 });
   }
 
   async startBroker() {
@@ -1704,10 +1717,16 @@ class NukiMqttEvents {
       password: c.password || a.password || undefined,
       clientId: `hb-nuki-events-${Math.random().toString(16).slice(2, 8)}`,
       reconnectPeriod: 5000,
+      queueQoSZero: false, // nothing waits for the next connection
     });
     this.client.on('connect', () => {
       this.log.info(`Connected to ${where}, listening on ${topics.join(', ')}`);
       this.client.subscribe(topics, { qos: 0 });
+      // An auto-lock that could not be sent: start again with the state the lock reports now (locking late is safe)
+      if (this.relockOnConnect) {
+        this.relockOnConnect = false;
+        setTimeout(() => this.armRelock('the connection is back'), 2000);
+      }
     });
     this.client.on('error', (e) => this.log.warn('MQTT error:', e.message));
     this.client.on('message', (topic, buf, packet) => {

@@ -2,6 +2,14 @@
 
 Every version in English and in Hebrew. The settings page of the plugin shows the latest ones under **What's new**.
 
+## 1.22.3
+
+### English
+- 🎨 **A new icon** – a round smart lock with a fingerprint, in black. Nothing changes in how the plugin works.
+
+### עברית
+- 🎨 **אייקון חדש** – מנעול חכם עגול עם טביעת אצבע, בשחור. שום דבר לא משתנה באופן שבו הפלאגין עובד.
+
 ## 1.22.2
 
 ### English
